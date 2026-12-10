@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Little Freddy Video Editor Help</title>
+<meta name="description" content="A dark, full-screen video editor for FFmpeg with a large live preview: crop, colour, sound and subtitles in one pass. Free, for Windows and Linux.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Little Freddy Video Editor Help">
+<meta property="og:description" content="A dark, full-screen video editor for FFmpeg with a large live preview: crop, colour, sound and subtitles in one pass. Free, for Windows and Linux.">
+<meta property="og:url" content="https://sunflowerguy.github.io/JJs-Little-Freddy-Video-Editor/">
+<meta property="og:image" content="https://sunflowerguy.github.io/JJs-Little-Freddy-Video-Editor/images/start.jpg">
+<meta name="twitter:card" content="summary_large_image">
+
+<!-- The help for Little Freddy Video Editor (5 Nov 2026). Edit this file, then run make_help.py:
+     it puts the pictures inside and writes "Little Freddy Help.html" beside the app.
+     4.0 is filled in from the newest script. -->
+<style>
+:root {
+  --bg: #0b1020; --card: #151c33; --card2: #1b2445; --inset: #0f1529; --border: #2a3458;
+  --text: #e6e9f5; --muted: #8b93b5; --blue: #3d8bff; --link: #8fb8ff; --green: #34d399;
+  --amber: #fbbf24; --red: #f87171; --orange: #fb923c; --yellow: #fde047;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 "Segoe UI", system-ui, sans-serif; }
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+nav { position: fixed; top: 0; left: 0; bottom: 0; width: 280px; overflow-y: auto; background: var(--card);
+      border-right: 1px solid var(--border); padding: 18px 14px 40px; }
+nav .brand { font-size: 19px; font-weight: 700; margin: 0 6px 2px; }
+nav .ver { color: var(--muted); font-size: 12px; margin: 0 6px 14px; }
+nav input { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
+            background: var(--inset); color: var(--text); font: inherit; font-size: 14px; margin-bottom: 6px; }
+nav .found { color: var(--muted); font-size: 12px; margin: 0 6px 10px; min-height: 16px; }
+nav ul { list-style: none; margin: 0; padding: 0; }
+nav li a { display: block; padding: 4px 8px; border-radius: 6px; color: var(--text); font-size: 14px; }
+nav li a:hover { background: var(--card2); text-decoration: none; }
+nav li a.here { background: #223b6c; }
+nav li li a { padding-left: 22px; color: var(--muted); font-size: 13px; }
+nav li.hidden { display: none; }
+main { margin-left: 280px; padding: 26px 40px 80px; max-width: 1180px; }
+section { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 6px 28px 22px;
+          margin-bottom: 22px; }
+section.hidden { display: none; }
+h1 { font-size: 30px; margin: 10px 0 2px; }
+h2 { font-size: 23px; margin: 18px 0 8px; color: #ffffff; }
+h3 { font-size: 17px; margin: 22px 0 6px; color: var(--orange); }
+p, li { max-width: 860px; }
+ul, ol { padding-left: 24px; }
+li { margin: 3px 0; }
+b, strong { color: #ffffff; }
+.lead { color: var(--muted); font-size: 16px; margin-top: 0; }
+kbd { display: inline-block; padding: 0 7px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 6px;
+      background: var(--inset); font: 13px/1.6 Consolas, monospace; color: var(--yellow); white-space: nowrap; }
+code { background: var(--inset); padding: 1px 6px; border-radius: 5px; font: 13px Consolas, monospace; color: var(--green); }
+table { border-collapse: collapse; margin: 10px 0 14px; width: 100%; max-width: 980px; }
+th, td { text-align: left; vertical-align: top; padding: 7px 12px; border-bottom: 1px solid var(--border); }
+th { background: var(--card2); font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+tr:nth-child(even) td { background: #121a31; }
+td:first-child { white-space: nowrap; }
+figure { margin: 14px 0 18px; }
+figure img { max-width: 100%; border-radius: 10px; border: 1px solid var(--border); display: block; }
+figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; }
+.tip, .warn, .note { border-radius: 10px; padding: 10px 14px; margin: 12px 0; max-width: 900px; }
+.tip { background: #10291f; border-left: 4px solid var(--green); }
+.warn { background: #2d2614; border-left: 4px solid var(--amber); }
+.note { background: #142443; border-left: 4px solid var(--blue); }
+.tip b:first-child, .warn b:first-child, .note b:first-child { margin-right: 4px; }
+.steps { counter-reset: step; list-style: none; padding-left: 0; }
+.steps > li { counter-increment: step; position: relative; padding-left: 44px; margin: 10px 0; }
+.steps > li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 30px; height: 30px; border-radius: 50%;
+                      background: var(--yellow); color: #15803d; font-weight: 800; text-align: center; line-height: 30px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin: 12px 0; }
+.cards a { display: block; background: var(--card2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;
+           color: var(--text); }
+.cards a:hover { border-color: var(--blue); text-decoration: none; }
+.cards a b { display: block; color: var(--orange); margin-bottom: 2px; }
+.cards a span { color: var(--muted); font-size: 13px; }
+mark { background: var(--amber); color: #000; border-radius: 3px; padding: 0 2px; }
+.top { float: right; font-size: 12px; margin-top: 22px; }
+@media (max-width: 900px) { nav { position: static; width: auto; } main { margin-left: 0; padding: 16px; } }
+@media print {
+  nav, .top { display: none; } main { margin: 0; max-width: none; }
+  body { background: #fff; color: #000; } section { background: #fff; border-color: #bbb; break-inside: auto; }
+  h2, b, strong { color: #000; } h3 { color: #b45309; } td, th { background: #fff !important; color: #000; }
+  .tip, .warn, .note { background: #f4f4f4; } kbd, code { background: #eee; color: #000; }
+}
+nav a.dl { display: block; text-align: center; background: var(--blue); color: #fff; padding: 8px; border-radius: 8px; font-weight: 600; margin: 0 6px 14px; }
+nav a.dl:hover { text-decoration: none; filter: brightness(1.1); }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="brand">Little Freddy Video Editor</div>
+  <div class="ver">Help for version 4.0</div>
+  <a class="dl" href="https://github.com/SunflowerGUY/JJs-Little-Freddy-Video-Editor/releases/latest">Download</a>
+  <input id="search" type="search" placeholder="Search the help..." autocomplete="off">
+  <div class="found" id="found"></div>
+  <ul id="toc"></ul>
+</nav>
+
+<main>
+
+<!-- ============================================================== -->
+<section id="welcome" data-title="Welcome">
+<h1>Little Freddy Video Editor</h1>
+<p class="lead">Fix up the films in your collection: the picture, the sound and the subtitles, all in one go.
+Freddy makes a <b>new</b> file with your changes; the original is never touched. Every change is made in
+<b>one FFmpeg pass</b>, so the picture is only compressed once.</p>
+
+<figure><img src="images/start.jpg" alt="Freddy with a film open"><figcaption>Freddy with a film open: the menu bar, the four
+coloured workspace tabs, the preview with the Scopes beside it, and the tool tabs on the right. Until a film is open, Freddy shows
+just a plain background and the Projects window.</figcaption></figure>
+
+<h3>What do you want to do?</h3>
+<div class="cards">
+  <a href="#audio"><b>Make the dialogue easier to hear</b><span>The Audio Workspace: a loudness target, the Compressor, Stereo Downmix.</span></a>
+  <a href="#crop"><b>Black bars around the picture</b><span>Crop them off, or let Auto-detect find them.</span></a>
+  <a href="#stretch"><b>A squashed or stretched picture</b><span>Stretch it back to the right shape (the Resize tab).</span></a>
+  <a href="#resize"><b>A smaller file</b><span>Resize to 1080p or 720p, and choose the Quality.</span></a>
+  <a href="#colour"><b>A dull, dark or grey picture</b><span>Warmer / Cooler, Gamma, Brightness, Contrast, Shadows, Vibrance.</span></a>
+  <a href="#black-levels"><b>Plum, brown or blue blacks</b><span>A colour cast in the blacks: Black Levels, with Auto.</span></a>
+  <a href="#subtitles"><b>Add or keep subtitles</b><span>Tick the film's own tracks, or add an SRT, ASS or WebVTT file.</span></a>
+  <a href="#video"><b>Cut off the start or the end</b><span>Trim Video: Set Start and Set End.</span></a>
+  <a href="#save"><b>Make the new film</b><span>The SAVE workspace: Save New Video, the [LF] name, and the report.</span></a>
+  <a href="#projects"><b>Carry on with a film later</b><span>Projects: every film keeps its settings.</span></a>
+  <a href="#batch-save"><b>Save a lot of films in one go</b><span>Batch Save: tick the projects, press SAVE ALL, and leave it running.</span></a>
+</div>
+<p>Press <kbd>F1</kbd> in Freddy at any time: this help opens at the part you're working in.</p>
+</section>
+
+<!-- ============================================================== -->
+<section id="quick-start" data-title="Quick start">
+<h2>Quick start</h2>
+<ol class="steps">
+  <li><b>Open a film.</b> Freddy opens with the <a href="#projects">Projects</a> window: <b>New Project</b> chooses a film
+      (or drop the film on the preview). A film you've worked on before is in the list: <b>Open</b> carries on where you left off.</li>
+  <li><b>Make your changes</b> on the tool tabs on the right (the VIDEO workspace), in the COLOUR workspace for the colours, and in the AUDIO workspace for the sound.
+      The preview shows them as you go: <b>Split</b> view puts before and after side by side.</li>
+  <li><b>Play a little</b> (<kbd>Space</kbd>) to see and hear the result.</li>
+  <li><b>Go to the SAVE workspace</b> (the orange tab, or <kbd>Ctrl</kbd>+<kbd>Enter</kbd>), check <b>What will be done</b>, and press
+      <b>Save New Video</b>. The new film is saved beside the original, named with <b>[LF]</b> at the end. The orange box beside the
+      workspace tabs shows how far it's got; <b>Abort</b> stops it.</li>
+</ol>
+<div class="tip"><b>Tip:</b> <b>What will be done</b>, in the SAVE workspace, says what Save New Video will make: the name, the size,
+the length, the codec, what happens to the sound, and the changes. It turns amber if something needs your attention.</div>
+<div class="tip"><b>Tip:</b> use the same settings on film after film with a <a href="#favourites">Favourite</a>.</div>
+</section>
+
+<!-- ============================================================== -->
+<section id="window" data-title="The window">
+<h2>The window</h2>
+<p>Freddy opens maximised. <kbd>F11</kbd> (or <b>View &gt; Full Screen</b>) gives true full screen; <kbd>Esc</kbd> leaves it.</p>
+<table>
+  <tr><th>Part</th><th>What it's for</th></tr>
+  <tr><td><b>Menu bar</b></td><td>Every function, with its key. See <a href="#menus">The menus</a>.</td></tr>
+  <tr><td><b>ffmpeg / ffprobe found</b></td><td>The two chips top right. Green when Freddy has found FFmpeg; see <a href="#trouble">Troubleshooting</a> if not.</td></tr>
+  <tr><td><b>Workspace tabs</b></td><td>The four coloured tabs above the preview: <b>VIDEO</b> (blue), <b>COLOUR</b> (magenta),
+      <b>AUDIO</b> (teal) and <b>SAVE</b> (orange). <kbd>Ctrl</kbd>+<kbd>1</kbd> to <kbd>Ctrl</kbd>+<kbd>4</kbd>. The open project's name is at the right end of their row.</td></tr>
+  <tr><td><b>The saving box</b></td><td>Beside the tabs while a save runs: the new file's name, the progress bar, the percentage and the time left.
+      The other tabs are greyed out until the save is complete or stopped. See <a href="#saving">Saving the new film</a>.</td></tr>
+  <tr><td><b>The Log</b></td><td>Bottom right (not in the COLOUR workspace, where the sliders need the room). What Freddy is doing, and short notes. <b>View &gt; Show Log</b> hides it; right-click it to open it in Notepad.</td></tr>
+</table>
+<h3 id="opening">Opening a film</h3>
+<ul>
+  <li><kbd>Ctrl</kbd>+<kbd>O</kbd> (<b>File &gt; Projects</b>) opens the <a href="#projects">Projects</a> window: <b>New Project</b> chooses a film.
+      <b>File &gt; New Project (Open a Film)</b> goes straight to choosing one, and you can drop a film on the preview (its outline turns blue).</li>
+  <li>DVD files (VOB, MPG, MPEG), such as old home movies, open too, and save as MKV or MP4. For a bought DVD or Blu-ray,
+      rip it with <b>MakeMKV</b> first: disc files are copy-protected, and a film is split across several VOB files.</li>
+  <li>A new film opens with <b>no edits</b>. A film that already has a project asks whether to <b>continue</b> it (every setting comes back)
+      or <b>start fresh</b>. The film that was open keeps its settings in its project, so nothing is lost.</li>
+  <li>Dropping a <code>.json</code> (saved video parameters, or a save report's .json) applies its settings. Dropping an SRT, ASS or
+      WebVTT file adds it as a subtitle track.</li>
+  <li>A film that has already been through Freddy (it has [LF] in its name, or his tags inside) brings a note in the middle of the
+      window: what was done to it, and that starting from the original film gives the sharpest picture. <b>OK</b> puts it away.</li>
+  <li><kbd>Ctrl</kbd>+<kbd>W</kbd> (<b>File &gt; Close Project</b>) closes the film (its project keeps its settings), puts every slider back to its start, empties the Log,
+      puts Quality back to 24, brings the VIDEO workspace to the front and opens the Projects window.</li>
+</ul>
+</section>
+
+<!-- ============================================================== -->
+<section id="projects" data-title="Projects">
+<h2>Projects</h2>
+<p class="lead">Every film you open is a project. Freddy keeps its settings in his own store, so you can close a film and carry on
+with it another day, as in DaVinci Resolve.</p>
+<figure><img src="images/projects.jpg" alt="The Projects window"><figcaption>The Projects window, with the newest project first. The
+faded picture behind the list shows that a film can be dropped here.</figcaption></figure>
+<ul>
+  <li>The Projects window opens when Freddy starts, with <kbd>Ctrl</kbd>+<kbd>O</kbd> (<b>File &gt; Projects</b>), and after Close Project.</li>
+  <li>Each film shows a picture from it, its name and folder, when it was last opened, its length, its picture size and frame rate,
+      and whether a new film has been <b>Saved</b> from it.</li>
+  <li><b>Open</b> (or double-click, or <kbd>Enter</kbd>) brings the film back with every setting as you left it: trims, crop, resize, colour,
+      sound, subtitles, and the SAVE workspace's name, folder and settings.</li>
+  <li><b>New Project</b> chooses a film. <b>Rename</b> changes a project's name. <b>Remove</b> (<kbd>Delete</kbd>) makes Freddy forget a project's
+      settings, after asking; the film itself is never touched. To remove several at once, <kbd>Ctrl</kbd>+click to add or take out a project, <kbd>Shift</kbd>+click to pick a run, or <kbd>Ctrl</kbd>+<kbd>A</kbd> to pick them all: the button then shows how many (<b>Remove (3)</b>). <b>Open</b> and <b>Rename</b> need exactly one project. <b>Search</b> finds a project by its name or folder.</li>
+  <li><b>Drop a film</b> anywhere on the Projects window (an MKV, MP4, AVI and so on) and it starts a new project, the same as New Project.
+      The list's edge turns blue while the film is over it. Anything that isn't a film is ignored.</li>
+  <li><b>Batch Save</b> (the orange button) saves many projects one after another: see <a href="#batch-save">Batch Save</a>.</li>
+  <li><b>EXIT FREDDY</b> (the red button, far left) closes Freddy completely, the same as <b>File &gt; Exit</b>. It asks first if a save is
+      running or you have changes that haven't been saved.</li>
+  <li>A project saves itself a moment after every change, so there's no Save Project.</li>
+</ul>
+<h3 id="offline">A film that has moved</h3>
+<p>A project whose film can't be found shows greyed out, with <b>not found</b>. Open it, and Freddy asks you to <b>Locate</b> the film
+(if it was moved or renamed) or <b>Replace</b> it (with another copy). The settings are kept either way. If the file isn't the same
+length as before, you're told, so you can check the Start and End points.</p>
+<div class="note"><b>Where projects are kept:</b> a <code>Projects</code> folder in the Freddy folder, one folder per film: its settings, the picture,
+and copies of any subtitle files you added, so a project keeps them even if the originals go. The film itself is never copied.
+The program in the <code>dist</code> folder and the script use the same <code>Projects</code> folder, so both show the same list.</div>
+</section>
+
+<!-- ============================================================== -->
+<section id="batch-save" data-title="Batch Save">
+<h2>Batch Save</h2>
+<p class="lead">Save many projects in one go. Tick the ones you want, press <b>SAVE ALL</b>, and Freddy makes each new film in turn,
+without opening it. Leave it running while you do something else.</p>
+<figure><img src="images/batch_save.jpg" alt="The Batch Save window" style="max-width:640px"><figcaption>The Batch Save window: a tick box and a status
+word for each project, with its own progress box underneath.</figcaption></figure>
+
+<h3 id="batch-steps">How to use it</h3>
+<ol class="steps">
+  <li><b>Open Batch Save</b>: choose <b>File &gt; Batch Save</b>, or open the Projects window (<kbd>Ctrl</kbd>+<kbd>O</kbd>) and press the orange <b>Batch Save</b> button.</li>
+  <li><b>Press Prepare</b> if any project says <i>Needs opening once</i>. Freddy opens each of those projects, one after another, so it can
+      work out how to save it. It takes a few seconds a film. You don't need it again unless Freddy is updated.</li>
+  <li><b>Tick the projects to save.</b> Projects that are ready and not yet saved are ticked for you. <b>Tick all</b> and <b>Tick none</b> help.</li>
+  <li><b>Press SAVE ALL.</b> Each project's box fills with orange as its film is made, and turns green when it is saved.</li>
+</ol>
+<figure><img src="images/batch_save_done.jpg" alt="Batch Save when every film has been saved" style="max-width:640px"><figcaption>When a film is saved its box turns green
+and its words say <b>Saved</b>.</figcaption></figure>
+
+<h3 id="batch-what">What each film gets</h3>
+<ul>
+  <li>Exactly what <b>Save New Video</b> would make: the same settings, the same name and folder (the ones in the project's SAVE workspace),
+      the same sound, subtitles and trim. Subtitles you added, and the film's own subtitles, are included.</li>
+  <li>The same <b>report</b>, written beside the new film, as a normal save.</li>
+  <li>The project's <b>Saved</b> column in the Projects window changes to Yes.</li>
+</ul>
+
+<h3 id="batch-words">The words beside each project</h3>
+<table>
+  <tr><th>It says</th><th>What it means</th></tr>
+  <tr><td><b>Ready</b></td><td>Freddy knows how to save it. It is ticked for you.</td></tr>
+  <tr><td><b>Already saved</b></td><td>A new film has been made from this project already, and is still there. It isn't ticked.
+      Tick it to save it again; Freddy will ask what to do about the old file (see <i>Files that already exist</i>, below).</td></tr>
+  <tr><td><b>Needs opening once: click Prepare</b></td><td>The project has no saving instructions yet (it was made, or last changed, by an older Freddy). Press <b>Prepare</b>.</td></tr>
+  <tr><td><b>Helper files missing: click Prepare</b></td><td>Some small files kept with the project have gone. <b>Prepare</b> makes them again.</td></tr>
+  <tr><td><b>Not ready: ...</b></td><td>The project needs a decision from you, which a batch can't ask for: subtitles that the chosen format can't hold, or PCM sound in MP4.
+      Open the project, choose, and it becomes ready.</td></tr>
+  <tr><td><b>Film not found</b></td><td>The film has moved or been deleted. Open the project in the Projects window to <b>Locate</b> it.</td></tr>
+  <tr><td><b>Waiting</b>, then a percentage</td><td>It is queued, then being saved, with the time left.</td></tr>
+  <tr><td><b>Saved</b></td><td>Done. The box is green.</td></tr>
+  <tr><td><b>... output file exists</b></td><td>The new film's file is already there. SAVE ALL will ask what to do about it before it starts.</td></tr>
+  <tr><td><b>Skipped: the new file already exists</b></td><td>You chose <b>Skip them</b>, so Freddy left the old file alone.</td></tr>
+  <tr><td><b>Aborted</b>, <b>Skipped (aborted)</b></td><td>You pressed Abort: the film being saved was stopped (and its unfinished file deleted), and the rest were skipped.</td></tr>
+  <tr><td><b>... see the log</b></td><td>FFmpeg stopped with an error. The log at the bottom of the window says why, and the project's report beside the film has the details. The batch goes on with the next film.</td></tr>
+</table>
+
+<h3 id="batch-more">Good to know</h3>
+<ul>
+  <li><b id="batch-exists">Files that already exist:</b> when you click <b>SAVE ALL</b> and some ticked films already have their new file, Freddy asks once, before anything starts: <b>Replace them</b> (overwrites the old files), <b>Keep both</b> (the new film gets a number added to its name, like (2)) or <b>Skip them</b>. <b>Cancel</b> goes back without starting. Nothing is ever overwritten without that question.</li>
+  <li>Until you click <b>SAVE ALL</b>, a yellow banner over the log says <b>CLICK “SAVE ALL” TO BEGIN</b>, so a batch is never left waiting by mistake.</li>
+  <li><b>Abort</b> stops the film being saved, deletes its unfinished file and skips the rest. Films already saved stay.</li>
+  <li>While a batch runs, Freddy is busy, as in any save: the other workspaces are greyed out and you can't open a project. The saving box beside the tabs
+      shows <b>Batch Save: 2 of 5</b>. Your other programs are fine, and <b>Keep the PC quick</b> (<b>File &gt; Settings</b>) still leaves them room.</li>
+  <li>Closing Freddy during a batch asks first, as it does during a save.</li>
+  <li>A project's saving instructions are renewed whenever Freddy stores the project (a moment after every change), so the batch saves the project
+      as you last left it.</li>
+</ul>
+<div class="tip"><b>Tip:</b> set up each film in the Video, Colour and Audio workspaces as usual, close it (<kbd>Ctrl</kbd>+<kbd>W</kbd>),
+and do the next. At the end of the day, one <b>Batch Save</b> makes them all overnight.</div>
+</section>
+
+<!-- ============================================================== -->
+<section id="video" data-title="Video Workspace and the preview">
+<h2>Video Workspace and the preview</h2>
+<p class="lead">The first tab, VIDEO (blue). The big preview on the left, the <a href="#scopes">Scopes</a> beside it, and five tool tabs on the right:
+Crop, Resize, Effects, Subtitles and Intro. The colour sliders have a workspace of their own: see <a href="#colour">Colour Workspace</a>.</p>
+<figure><img src="images/video_split.jpg" alt="Split view"><figcaption>Split view: the original on the left, the finished picture
+(here a little warmer and brighter) on the right. Drag the round handle to slide the divider.</figcaption></figure>
+
+<h3 id="views">Original, Result and Split</h3>
+<table>
+  <tr><th>View</th><th>Key</th><th>Shows</th></tr>
+  <tr><td><b>Original</b></td><td><kbd>1</kbd></td><td>The whole frame, with the crop box. Drag on it to crop (see <a href="#crop">Crop</a>).</td></tr>
+  <tr><td><b>Result</b></td><td><kbd>2</kbd></td><td>The finished picture.</td></tr>
+  <tr><td><b>Split</b></td><td><kbd>3</kbd></td><td>Before on the left, after on the right. Drag the divider, or click the picture, to slide it. Double-click puts it back in the middle.</td></tr>
+</table>
+<p>The preview matches the finished film closely: Warmer / Cooler and Tint exactly, Gamma, Brightness, Contrast and Saturation
+to within a couple of levels. Sharpening is close. Denoise takes a moment to catch up after you move it.</p>
+
+<h3 id="playing">Playing and moving through the film</h3>
+<ul>
+  <li><b>Play</b> (<kbd>Space</kbd>) plays the result with sound, in whichever view is chosen. You hear the chosen track, the volume,
+      the fades and the Compressor as you change them.</li>
+  <li>It plays only the part being kept, and stops at the End Position.</li>
+  <li><b>-10s -1s -1f / +1f +1s +10s</b> step back and forward (f = one frame). <kbd>,</kbd> and <kbd>.</kbd> step one second.</li>
+  <li>Drag the time slider, or type a time into the box (<code>1:23</code> or <code>83.5</code>) and press Enter.
+      <kbd>Ctrl</kbd>+<kbd>G</kbd> takes you to the box.</li>
+</ul>
+
+<h3 id="trim">Trim Video</h3>
+<p>The green panel under the time slider keeps only part of the film.</p>
+<ol class="steps">
+  <li>Go to where the new film should start and press <b>Set Start</b> (<kbd>[</kbd>).</li>
+  <li>Go to where it should end and press <b>Set End</b> (<kbd>]</kbd>).</li>
+</ol>
+<p>The bar across the top of the panel lights up the part being kept. <b>Clear</b> keeps the whole film again.
+Subtitles and sound stay in step with the trim.</p>
+
+<h3 id="frame">Save Current Frame as Image</h3>
+<p>Saves the finished picture at the current point as a PNG or JPEG.</p>
+
+<h3 id="favourites">Favourites</h3>
+<p><b>&#9733; Favourites</b> above the preview (or <b>Tools &gt; Favourites</b>) puts your usual look and sound on the film in one go:
+resize, colour, sharpen, denoise and the sound settings. Crop, trim, rotation, the audio track and the subtitles belong to each film,
+so they stay as they are.</p>
+<ul>
+  <li><b>Save Current Settings as a Favourite</b> stores the open film's settings under a name.</li>
+  <li><b>Remove a Favourite</b> deletes one.</li>
+</ul>
+</section>
+
+<!-- ============================================================== -->
+<section id="crop" data-title="Crop">
+<h2>Crop</h2>
+<p class="lead">Cut away the edges of the picture: black bars, or anything you don't want.</p>
+<figure><img src="images/crop.jpg" alt="The Crop tab"><figcaption>The Crop tab and the Original view. The yellow box is the part kept;
+the numbers are the pixels cut off each side.</figcaption></figure>
+<ul>
+  <li><b>With the mouse</b> (Original view): drag to draw a box, drag inside it to move it, drag an edge or corner to resize it.
+      Rule-of-thirds lines appear while you drag.</li>
+  <li><b>Exact pixels:</b> type into Top, Left, Right and Bottom, and press Enter.</li>
+  <li><b>The arrow keys</b> (on screen, or the keyboard's own): each tap trims 2 pixels from <b>both</b> sides.
+      &uarr; more off the top and bottom, &darr; less; &rarr; more off the left and right, &larr; less. Hold to keep going.
+      The keyboard's arrows crop only while the Crop tab is showing.</li>
+  <li><b>Shape</b> holds the box to 16:9, 4:3, 1:1, 9:16, 4:5, 1.85:1, 2.39:1 or the original's shape. <b>Free</b> is any shape.</li>
+  <li><b>Auto-detect black bars</b> looks at three points in the film and crops to the biggest picture it finds,
+      so a dark scene can't cut off real picture. Also in <b>Tools &gt; Auto-detect Black Bars</b>.</li>
+</ul>
+<div class="note"><b>Note:</b> what happens to the frame after cropping is set on the <a href="#stretch">Resize</a> tab.</div>
+</section>
+
+<!-- ============================================================== -->
+<section id="resize" data-title="Resize">
+<h2>Resize</h2>
+<p class="lead">The Resize tab: what happens to the frame after cropping, Stretch, and the new film's size.</p>
+<figure><img src="images/resize.jpg" alt="The Resize tab"><figcaption>The Resize tab, set to 720p.</figcaption></figure>
+<h3 id="stretch">After cropping, and Stretch</h3>
+<table>
+  <tr><th>Choice</th><th>What it does</th></tr>
+  <tr><td><b>Crop Mode</b></td><td>The frame shrinks to the crop box. Nothing is stretched.</td></tr>
+  <tr><td><b>Stretch Mode</b></td><td>The crop is stretched back out to the original frame size, so the black edges are pushed out of the picture.</td></tr>
+  <tr><td><b>Width / Height</b></td><td>Stretch the picture on its own, from 50% to 250%, e.g. to turn a squashed 4:3 picture into 16:9.</td></tr>
+  <tr><td><b>Stretch to shape</b></td><td>Works out the stretch for 4:3, 16:9, 1.85:1, 2.39:1, 1:1 or 9:16.</td></tr>
+</table>
+<div class="warn"><b>Careful:</b> stretching changes the shape of everything in the picture, so faces get wider or narrower.</div>
+<p>While a stretch is set, the preview shows the picture a little smaller, so you can see it widen or grow taller.</p>
+<h3 id="size">The new film's size</h3>
+<p>Keep size, 2160p (4K), 1440p, 1080p, 720p, 480p, 360p, 50%, 25%, or a <b>Custom</b> width &times; height (with or without
+<b>Keep proportions</b>). Resizing uses Lanczos, the sharpest standard scaler, in the same pass as everything else.</p>
+<div class="tip"><b>Tip:</b> 720p makes a much smaller file and still looks good on most TVs. <b>What will be done</b>, in the SAVE workspace,
+turns amber if you resize above the film's own size, which can't add detail.</div>
+</section>
+
+<!-- ============================================================== -->
+<section id="colour" data-title="Colour Workspace">
+<h2>Colour Workspace</h2>
+<p class="lead">The second tab, COLOUR (magenta, <kbd>Ctrl</kbd>+<kbd>2</kbd>). The <a href="#scopes">Scopes</a> sit in a column on the right of the preview, always in view, and the picture fits the space beside them.
+The colour sliders are in the panel on the right; scroll them with the mouse wheel.
+Every slider shows in the preview at once. Double-click any slider to put it back to 0.
+<b>Reset All</b>, on the Sharpness card at the top, puts every slider here back to 0, Sharpness too.
+The <b>(i)</b> on a card explains it.</p>
+<figure><img src="images/colour.jpg" alt="The Colour Workspace"><figcaption>The Colour Workspace: the preview with the Scopes beside it,
+and the colour sliders on the right.</figcaption></figure>
+<table>
+  <tr><th>Box</th><th>What it does</th></tr>
+  <tr><td><b>Sharpness</b></td><td><b>Softer ← → Sharper</b>: the slider sits at 0 in the middle; to the right, little squares on the track show it getting sharper, and to the left, little circles show it getting softer (they grow brighter and bigger away from the middle); <b>Clarity</b>, which brings texture forward (skin, hair, fabric) by raising the contrast between each detail and its surroundings, on the brightness only (about 20 to 30 suits colour films, as more can make faces harsh; black and white takes more); and <b>Denoise</b> to smooth grain and noise. Clarity brings up grain too, so pair it with Denoise. <b>Clarity</b> and <b>Denoise</b> are curved: the first part of the slider moves the number slowly (in tenths), because that is where the useful settings are, and the rest speeds up towards 100.</td></tr>
+  <tr><td><b>Vibrance</b></td><td>Vibrance lays a copy of the film over itself. Pick one of two ways, then set the <b>Intensity</b> (Off to 100%). <b>Vibrance (Linear Dodge)</b> adds the copy to the film: the stronger of the two. Shades darker than mid-grey are raised by that share of themselves (at 80%, 1.8 times as bright) and brighter shades are squeezed towards white; at 100% they all turn white, so watch skies and faces (on The Holiday, 80% was right where 100% blew out the highlights). <b>Vibrance (Screen)</b> is gentler: it lifts the middle shades most and the highlights keep their detail, even at 100%. Both leave pure black black. Switching between them keeps the Intensity, so you can compare. Set it <b>first</b>, with every other colour slider at 0 (<b>Reset All</b>, at the top, does that), then fine-tune with the others.</td></tr>
+  <tr><td><b>Auto Levels</b></td><td>When a film opens, Freddy measures 24 frames spread through it and finds its own black (its usual darkest shade) and white (the brightest shade of its well-lit scenes); the note under the slider shows them. <b>Strength</b> stretches the film towards using the whole range from black to white: at 100% all the way. Red, green and blue are stretched together, so colours keep their balance. Use it for a flat film whose whites are dim, whose blacks have gone grey, or both; Vibrance can only lift, so it can't deepen grey blacks. The note also says when the film is <b>black and white</b>; if one has a slight colour tint, <b>Make Neutral</b> takes it out (Saturation to -50).</td></tr>
+  <tr><td><b>Warmer / Cooler</b></td><td><b>Temperature</b>: from about 3,500 K to 15,000 K (0 = 6,500 K, daylight). <b>Tint</b>: green &harr; magenta.</td></tr>
+  <tr><td><b>Gamma Adjust</b></td><td>Lightens (+) or darkens (-) the mid-tones, leaving black and white alone. One slider each for <b>[R]</b>, <b>[G]</b> and <b>[B]</b>. <b>Linked</b> moves Red, Green and Blue together; <b>Unlinked</b> gives each colour its own. <b>Minus</b> helps a washed-out or milky picture, one left flat by an HDR to SDR conversion, or (Unlinked) a colour cast in the mid-tones. A normal, well-balanced video doesn't need it: minus darkens the picture and squeezes the detail in the shadows together, and it is about twice as strong as plus, so use a little.</td></tr>
+  <tr><td><b>Black Levels</b></td><td>Moves each colour's darkest shade on its own (one slider each, by its coloured square; left is down, right is up): what Brightness does for the whole picture, but for red, green or blue alone. <b>-</b> takes that colour's floor down to black (white stays white); <b>+</b> lifts it. <b>Auto</b> measures the film and takes all three to black. For films with a colour cast in the blacks: see <a href="#black-levels">A colour cast in the blacks</a> below.</td></tr>
+  <tr><td><b>Basics</b></td><td><b>Brightness</b>, <b>Contrast</b> and <b>Saturation</b>. Contrast is a film-style S-curve around the film's own average level, so it changes contrast rather than brightness, even on dark films.</td></tr>
+  <tr><td><b>Shadows</b></td><td><b>Deep blacks</b> lifts (+) or deepens (-) just the darkest quarter of the picture; <b>Low mids</b> the next quarter. Each works on its own zone, so the rest of the picture is left alone.</td></tr>
+</table>
+<h3 id="scopes">The Scopes</h3>
+<p>In a column on the right of the preview, in the VIDEO, COLOUR and SAVE workspaces alike: the waveform on top, the RGB Parade under it, and the readings under that. They stay in view while you scroll the sliders, so you can watch them as you work. The picture fits the space left beside them: a 4:3 film stays the same size, a wide film gets a little smaller.</p>
+<figure><img src="images/scopes.jpg" alt="The scopes" style="max-width:360px"><figcaption>The Scopes: the brightness waveform on top, the RGB Parade under it, and the readings at the bottom.</figcaption></figure>
+<ul>
+  <li><b>Luminance (waveform):</b> brightness across the picture, 0 = black to 100 = white, with how much is crushed to pure black
+      or clipped to pure white.</li>
+  <li><b>RGB Parade:</b> red, green and blue side by side. Level bottoms mean neutral blacks; one colour sitting higher or lower shows a colour cast.</li>
+  <li>They measure the picture being previewed (the finished one in Result and Split), and leave letterbox bars out.</li>
+</ul>
+<div class="tip"><b>Tip:</b> handy for lifting the blacks just above 0 with Shadows, so dark scenes don't lose detail.</div>
+<h3 id="black-levels">A colour cast in the blacks (Black Levels)</h3>
+<p>An unusual case, but an annoying one: some films have a colour cast in their blacks, often all the way through.
+The blacks look plum, brown, green or blue, however you set the other sliders. The <b>RGB Parade</b> in
+<a href="#scopes">Scopes</a> shows why: one colour's floor sits above 0 while the others reach it.</p>
+<figure><img src="images/black_levels.png" alt="The RGB Parade before and after Black Levels"><figcaption>The Magic Box (1951).
+Before: red's floor sits at 10 while green's is at 0, so every black is plum. After Black Levels: all three are down to 0-3, and the blacks are neutral.</figcaption></figure>
+<p><b>Why the other sliders can't fix it:</b> Gamma and Warmer / Cooler scale a colour, and 0 times anything is still 0, so the floor stays where it is.
+Auto Levels moves all three colours together, so the gap between them stays.</p>
+<p><b>What to do:</b></p>
+<ol>
+  <li>Set <b>Auto Levels</b> first, if you use it.</li>
+  <li>In the Colour Workspace, press <b>Auto</b> in the <b>Black Levels</b> box. Freddy reads 24 frames spread through the film, finds each colour's darkest shade (shown under the sliders), and takes each one down to black.</li>
+  <li>Fine-tune by eye with the three sliders. A small <b>+</b> on one colour can cancel what's left of a cast (The Magic Box ended at Red -7, Green +2, Blue -2).</li>
+</ol>
+<div class="tip"><b>Tip:</b> watch the bottom of each colour in the RGB Parade: level bottoms near 0 mean neutral blacks.</div>
+<h3 id="hdr">HDR films</h3>
+<p>An HDR film (HDR10 or HLG, from a UHD Blu-ray) looks flat and grey if it's treated as ordinary video. Freddy recognises it when it opens
+and converts it to ordinary (SDR) colour first, in the preview and in every save, so it looks right on any TV. Copying the picture keeps the HDR as it is.</p>
+</section>
+
+<!-- ============================================================== -->
+<section id="effects" data-title="Effects">
+<h2>Effects</h2>
+<figure><img src="images/effects.jpg" alt="The Effects tab"><figcaption>The Effects tab.</figcaption></figure>
+<table>
+  <tr><th>Box</th><th>What it does</th></tr>
+  <tr><td><b>Rotate &amp; Flip</b></td><td>90&deg; right, 180&deg;, 90&deg; left; <b>Mirror</b> (left &harr; right) and <b>Upside down</b>.</td></tr>
+  <tr><td><b>Interlaced video</b></td><td><b>Deinterlace</b> for DVDs and TV recordings, which show comb-like lines on movement. Freddy checks each film when it opens and ticks it by itself if it's needed.</td></tr>
+  <tr><td><b>Fades</b></td><td><b>Fade in</b> from black and <b>fade out</b> to black, 0.5 to 5 seconds. The sound fades with the picture.</td></tr>
+</table>
+</section>
+
+<!-- ============================================================== -->
+<section id="subtitles" data-title="Subtitles">
+<h2>Subtitles</h2>
+<figure><img src="images/subtitles.jpg" alt="The Subtitles tab"><figcaption>An added SRT file with its Basic Linear Time Shift,
+and the files Freddy found beside the film.</figcaption></figure>
+
+<h3 id="subtitle-tracks">The film's own subtitles</h3>
+<ul>
+  <li>A tick box for each subtitle track: its number, language, format, and whether it's forced or the default.
+      <b>Only the ticked tracks go into the new film.</b> <b>All</b> and <b>None</b> tick or untick them all.</li>
+  <li><b>Show subtitles in the preview</b> writes the first track going into the new film over the picture as you play.</li>
+  <li><b>Important Subtitle Info</b> sums up what each format can hold.</li>
+</ul>
+
+<h3 id="subtitle-band">Subtitle Band</h3>
+<p><b>Why:</b> on wide-format films such as CinemaScope, the picture is short and wide, so subtitles at its foot can feel intrusive, sitting over faces and action. The band gives them a place of their own under the picture.</p>
+<figure><img src="images/band.jpg" alt="The Subtitle Band in the Result view"><figcaption>Add a Subtitle Band ticked on a CinemaScope scene: the black bars are cropped off, the band sits under the picture, and the subtitles sit in the band. The new video will be 1920&times;980.</figcaption></figure>
+<ul>
+  <li>Tick <b>Add a Subtitle Band under the picture</b>. If nothing is cropped yet, Freddy crops off any black bars first
+      (the same as <b>Auto-detect black bars</b> on the Crop tab).</li>
+  <li>The <b>Result</b> view shows the band under the picture, and the subtitles sit in it as they will in the saved film.</li>
+  <li>Subtitle files you add are sized to fit the band. In an <b>MKV</b> they're centred in it, one line or two. In an
+      <b>MP4</b>, VLC chooses where they go, so they sit a little high, but Freddy sizes them so they stay inside the band
+      on any shape of film. The Result view follows the <b>Format</b> you choose.</li>
+  <li>The box says how big the new film will be, e.g. <b>1920&times;980</b>: the picture is 1920&times;800 and the band 180 lines.</li>
+  <li>The picture is re-encoded, with the <b>Codec</b>, <b>Quality (CRF)</b> and <b>Speed</b> in the top card. <b>Copy original</b> can't add
+      the band, so H.264 is used instead.</li>
+</ul>
+<div class="tip"><b>Best for wide films.</b> On a 16:9 screen a picture about 2.15:1 or wider loses nothing: the band fills what would be
+black bar. A narrower picture gets smaller, and the box says by how much, in amber.</div>
+<div class="tip"><b>MKV for centred subtitles.</b> A subtitle track the film already has isn't resized: the player
+chooses its size, and in an MKV that can be too big for the band. Add the subtitles as a file instead.</div>
+
+<h3 id="subtitle-files">Adding a subtitle file</h3>
+<ul>
+  <li><b>Add Subtitle File...</b> (also in the File menu), or drop an SRT, ASS or WebVTT file on the preview.</li>
+  <li>Files Freddy finds beside the film, or in its <code>Subs</code> folder, are listed with an <b>Add</b> button.</li>
+  <li>Each goes in as its own track, tagged with its language, guessed from the name (e.g. <code>2_English.srt</code> or
+      <code>Film.fr.srt</code>). The menu beside it changes the language. <b>&times;</b> takes it out again.</li>
+  <li>Plex and other players pick a track by its language, so it's worth getting right.</li>
+  <li>Tick <b>Hearing impaired (SDH)</b> for subtitles that describe sounds too, e.g. <i>[DOOR CREAKS]</i>. The track gets the Hearing Impaired flag, so Plex and Jellyfin show an <b>SDH</b> badge, and "(SDH)" goes on its name for players that don't read the flag. It's ticked for you when the file's name says SDH or CC (e.g. <code>Film.English.SDH.srt</code>).</li>
+  <li>Some downloads come with a subtitle file that holds only a few adverts for the download site ("Downloaded from ...") and none of the dialogue. Freddy spots one when you add it and asks first; answer <b>No</b> to leave it out.</li>
+</ul>
+
+<h3 id="time-shift">Basic Linear Time Shift</h3>
+<p>For a subtitle file made for another copy of the film, where every line is early or late by the same amount.</p>
+<ul>
+  <li><b>-1s, -100ms, -50ms, +50ms, +100ms, +1s</b> move every line. + is later, - is earlier. You see it in the preview at once.</li>
+  <li>Or drag the <b>jog wheel</b>: left for earlier, right for later.</li>
+  <li><b>Find Timing</b> does it for you: Freddy listens to the film's speech and moves the lines to match it
+      (about 20 seconds for a whole film). <b>Abort</b> stops it and leaves the timing as it was.</li>
+  <li><b>Reset to Zero</b> puts the lines back where the file has them.</li>
+  <li><b>The film's own subtitles out of time?</b> Tick the track, then press the <b>Adjust Timing</b> button beside it, under
+      <b>Subtitle tracks to keep</b>. Freddy copies it out as a file beside the film and adds it here, with these
+      controls. The track itself is unticked, so it isn't in the new file twice. Copying it out can take a minute.</li>
+  <li><b>Garbled letters?</b> Some films hold Bulgarian, Russian, Greek, Hebrew or Arabic subtitles with
+      their letters garbled (e.g. <i>&Ccedil;&agrave;&ugrave;&icirc;&ograve;&icirc;</i>), in every player. Freddy spots this when the film opens
+      (the track says <i>letters repaired</i>) and puts them right in the preview, in Adjust Timing and in the new file.</li>
+</ul>
+<div class="note"><b>Note:</b> subtitles that drift further out as the film goes on, or need fixing line by line, are a job for
+<b>JJ's Subtitle Toolbox</b>.</div>
+
+<h3 id="subtitle-formats">Which film formats take which subtitles</h3>
+<table>
+  <tr><th>Format</th><th>Subtitles</th></tr>
+  <tr><td><b>MKV</b></td><td>Every kind, copied unchanged. The best choice for subtitles.</td></tr>
+  <tr><td><b>MP4</b></td><td>Text subtitles (SRT, ASS) are turned into MP4's own text format; styling is lost. No picture subtitles (PGS, VobSub).</td></tr>
+  <tr><td><b>MOV</b></td><td>Only its own text format.</td></tr>
+</table>
+<p>If the format can't hold the ticked subtitles, you're asked before the save: <b>Yes</b> switches to MKV, <b>No</b> leaves out just
+the tracks it can't hold, <b>Cancel</b> stops.</p>
+<div class="warn"><b>Careful:</b> picture subtitles (PGS from Blu-rays, VobSub from DVDs) are placed for the original frame,
+so after cropping or resizing they may sit a little off.</div>
+<div class="tip"><b>Subtitles off when you play the new film in VLC?</b> Freddy marks the first subtitle track as the default,
+but VLC doesn't act on that in MP4 files until it's told which language you want. Once, in VLC: <b>Tools &gt; Preferences &gt;
+Subtitles / OSD</b>, set <b>Preferred subtitle language</b> to <code>eng,en</code> (the language codes, not the word "English";
+use your own language's codes for other languages, e.g. <code>fre,fr</code>), press <b>Save</b>, then close and reopen VLC.
+From then on it shows those subtitles in every film by itself.</div>
+</section>
+
+<!-- ============================================================== -->
+<section id="intro" data-title="Intro">
+<h2>Intro: a scrolling text introduction</h2>
+<p class="lead">Words that roll up the picture before the film starts, over black or over a dimmed picture of your choice: a short
+note to set the scene. It is especially useful for <b>foreign-language films</b>, to give the viewer some context before the
+subtitles begin. It's optional, and off until you tick it. It has its own tab, after Subtitles.</p>
+<figure><img src="images/intro.jpg" alt="The Intro tab"><figcaption>The Intro tab, with a text file and a picture from the film chosen.</figcaption></figure>
+
+<h3 id="intro-steps">How to use it</h3>
+<ol>
+  <li>On the <b>Intro</b> tab, tick <b>Add a scrolling text intro before the film</b>.</li>
+  <li>Click <b>Choose Text File...</b> and pick a plain <b>.TXT</b> file with your words. Its own line breaks are kept
+      (a blank line is a gap), and a line that is too wide for the picture is folded at a space. The file name, in green,
+      and its number of lines show under the button. Until a file is chosen, the line is orange.</li>
+  <li>Choose the <b>Background</b>: <b>Black</b>, or <b>Picture</b> with <b>Choose Picture...</b> (a PNG, JPG, BMP or WebP,
+      for example a still taken from the film). The picture is filled to the shape of the film, never squashed, and dimmed.</li>
+  <li>Click <b>Preview the Intro</b> to watch it at its real speed in a small window. The window <b>follows the controls</b>:
+      move a slider and the change shows at once, and a finished preview plays again.</li>
+  <li>Save the film as usual (or with Batch Save). The intro goes at the very start.</li>
+</ol>
+
+<h3 id="intro-controls">The controls</h3>
+<table>
+  <tr><th>Control</th><th>What it does</th></tr>
+  <tr><td><b>Dim the picture</b></td><td>0 to 90%. How far the background picture is darkened, so the words stay easy to read. 50% to start.
+      Only used with <b>Picture</b>.</td></tr>
+  <tr><td><b>Speed of the text</b></td><td>How fast the words rise. Slower is easier to read, and makes the intro longer.</td></tr>
+  <tr><td><b>Size of the letters</b></td><td>A share of the picture's height, so the words look the same on any size of film.</td></tr>
+  <tr><td><b>Wait before the text begins</b></td><td>0 to 10 seconds on the empty background before the words start to rise from the bottom edge.</td></tr>
+</table>
+<p>The note under the controls says how long the intro lasts: the wait, the time the words take to cross the picture, and two
+seconds of empty background after them. You never type a length. The intro always <b>fades in from black over its first
+second and out to black over its last</b>; these fades are fixed.</p>
+
+<h3 id="intro-how">What happens to the film</h3>
+<ul>
+  <li>The words are <b>burnt into the picture</b> of the intro, like a title in a film. They can't be switched off in a player.
+      Your original film is never changed; to remove the intro, untick it and save again.</li>
+  <li>The film's <b>sound and subtitles start when the film does</b>: Freddy moves them later by the length of the intro,
+      the film's own subtitle tracks and any subtitle files you added. The timing is adjusted automatically.</li>
+  <li>The picture is re-encoded, so <b>Copy original</b> can't be used; H.264 is used instead. The sound is re-encoded to AAC.</li>
+  <li><b>Chapter marks are left out</b>, because they would be early by the length of the intro.</li>
+  <li>It works with <b>Trim Video</b> (the film starts at your start point), the <b>Subtitle Band</b> and the other effects. If you
+      trim into the film, set <b>Fade in from black</b> on the Effects tab so the film and its sound come up gently
+      after the intro.</li>
+  <li>Your words, the picture's place and the settings are kept in the project, in <b>Video parameters</b> files and in the
+      <b>Batch Save</b> recipe. <b>Estimate Time</b> leaves the intro out.</li>
+  <li><b>Edit &gt; Reset Scrolling Intro</b>, or the <b>Reset</b> button in the box, takes it all out again.</li>
+</ul>
+<div class="tip"><b>Choosing a picture.</b> A calm, dark scene works best. Move <b>Dim the picture</b> up if the words are hard
+to read over a bright part. Watch the preview all the way through before you save.</div>
+<div class="tip"><b>Why the lead-in has a whisper of noise.</b> A stretch of pure silence is stored by the sound format as empty
+frames, and VLC then refuses to start the picture. So Freddy gives the lead-in's silence a trace of noise, about &minus;96 dB, far
+below anything you can hear.</div>
+</section>
+
+<!-- ============================================================== -->
+<section id="audio" data-title="Audio Workspace">
+<h2>Audio Workspace</h2>
+<p class="lead">Everything to do with the sound, made for people who find dialogue hard to hear. <kbd>Ctrl</kbd>+<kbd>3</kbd>,
+or the <b>Audio Workspace</b> tab.</p>
+<figure><img src="images/audio.jpg" alt="The Audio Workspace"><figcaption>A 5.1 film with its suggestion used: Stereo Downmix,
+Loudness Compression to -20 LUFS, then the Dialogue lift Compressor.</figcaption></figure>
+
+<h3 id="inspector">The Audio Inspector</h3>
+<p>The graph across the top shows the loudness all through the film:</p>
+<ul>
+  <li><b>LUFS before</b>: the royal blue shape. <b>LUFS after</b>: the yellow line, worked out by FFmpeg with your settings, so it's what you'll get.</li>
+  <li><b>Peaks</b> in steel blue behind, red marks where the sound would clip, and an amber line at the target.</li>
+  <li>For 5.1 sound, the <b>centre (dialogue) channel</b> has its own lane.</li>
+  <li>Underneath, the loudness before and after in words, and a <b>suggestion</b> for this film. <b>Use the suggestion</b> sets it
+      (also in <b>Tools &gt; Use the Sound Suggestion</b>).</li>
+  <li>Click or drag in the graph to move the preview there.</li>
+</ul>
+<p>Freddy measures each film quietly in the background when it opens, and keeps the results. "Please Wait - Analysing Audio" shows
+while it measures again after a change: seconds for most changes, two or three minutes for Loudness Compression on a whole film.</p>
+
+<h3 id="sound-steps">The sound, step by step</h3>
+<table>
+  <tr><th>Step</th><th>What it does</th></tr>
+  <tr><td><b>1 Sound</b></td><td><b>On</b> or <b>Off</b>, and the track to keep (one, or all of them). When nothing below changes the sound, it's copied untouched: fast, with no loss.</td></tr>
+  <tr><td><b>2 Target loudness</b></td><td>How loud the finished sound is. <b>Original level</b> leaves it. <b>-20 LUFS</b> is a good middle ground, excellent for older film dialogue. Also -14, -16, -23 and -27 LUFS.</td></tr>
+  <tr><td><b>3 Starting point</b></td><td>The broad levelling. <b>None</b>; <b>Dynamic Normaliser</b> (evens out quiet and loud passages as it goes); or <b>Loudness Compression</b> (brings the whole soundtrack to the target).</td></tr>
+  <tr><td><b>4 Compressor</b></td><td>Turns the loud moments down by a curve you set. <b>Off</b>, or a preset: <b>Gentle film</b>, <b>Dialogue lift</b>, <b>Speech</b>, <b>Night</b>. Moving a control makes it Custom.</td></tr>
+  <tr><td><b>Channels</b></td><td><b>Original Layout</b>, or <b>Stereo Downmix (Clear Dialogue)</b>: surround sound flattened to clean stereo, with the dialogue in both speakers. Suggested for 5.1 films played on a TV.</td></tr>
+  <tr><td><b>Output codec</b></td><td><b>AAC</b>: compact, for Plex and Jellyfin. <b>PCM</b>: uncompressed, for video-editing programs that play the picture but not compressed sound (use MKV or MOV with it).</td></tr>
+  <tr><td><b>Level trim</b></td><td>A little up or down after the target.</td></tr>
+</table>
+<p>At the very end a <b>safety limiter</b> holds the peaks at -1 dB, so the target never clips.</p>
+
+<h3 id="compressor">Compressor controls</h3>
+<ul>
+  <li><b>Threshold</b>: sound louder than this is turned down. <b>Ratio</b>: how much (2:1 halves what's above the threshold).</li>
+  <li><b>Makeup</b>: brings the sound back up afterwards. With <b>Auto makeup</b> ticked, Freddy works it out to reach the target loudness.</li>
+  <li><b>Advanced</b> has Knee, Attack, Release and Listen to (RMS, the average level, or Peak).</li>
+  <li>The <b>curve graph</b> shows sound going in (across) and coming out (up). You can drag it.</li>
+  <li>The <b>VU meter</b> beside it shows how loud the preview's sound is, left and right.</li>
+  <li><b>What FFmpeg gets, in order</b> lists the whole sound chain the save will use.</li>
+</ul>
+<div class="tip"><b>Tip:</b> play a loud scene and a quiet one and watch the VU meter: dialogue should sit mostly in the amber,
+with red only now and then.</div>
+<div class="note"><b>Note:</b> the Dynamic Normaliser and Loudness Compression look ahead in the sound, so the preview can't play them exactly.
+Loudness Compression is played as a plain lift to the target, so it's as loud as the save; the Dynamic Normaliser isn't heard in the preview.</div>
+</section>
+
+<!-- ============================================================== -->
+<section id="save" data-title="Save Workspace">
+<h2>Save Workspace</h2>
+<p class="lead">The fourth tab, SAVE (orange, <kbd>Ctrl</kbd>+<kbd>4</kbd>), like DaVinci Resolve's Deliver page: where the new film goes,
+how it's made, and what will be done to it. <b>Save New Video</b> is only here, so you always see what will be made before you save.
+<kbd>Ctrl</kbd>+<kbd>Enter</kbd> brings you here; pressing it again here saves.</p>
+<figure><img src="images/save.jpg" alt="The Save workspace"><figcaption>The SAVE workspace: Where, How and What will be done,
+then Estimate Time, Save New Video and Abort.</figcaption></figure>
+<h3 id="export">Where and How</h3>
+<table>
+  <tr><th>Setting</th><th>Choices</th></tr>
+  <tr><td><b>Name and Folder</b></td><td>Filled in for you: the original name plus <b>[LF]</b> (<b>[LF+]</b> with the Subtitle Band), beside the original.
+      Type another name or folder, or use <b>Browse</b>. The ending (.mkv, .mp4) follows the Format. <b>Open Folder</b> shows the folder.</td></tr>
+  <tr><td><b>Format</b></td><td><b>Same as input</b> (MP4, MOV, MKV and M4V are kept; anything else becomes MKV), <b>MP4</b>, <b>MKV</b> or <b>MOV</b>.</td></tr>
+  <tr><td><b>Codec</b></td><td><b>H.264</b> (plays everywhere), <b>H.265</b> (smaller files), the <b>NVIDIA GPU</b> versions of both, or <b>Copy original</b>.</td></tr>
+  <tr><td><b>Quality (CRF)</b></td><td>14 to 32. Lower is a better picture and a bigger file; 18 to 23 is typical. A new film starts at <b>22</b>; a reopened project brings back its own.</td></tr>
+  <tr><td><b>Speed</b></td><td>ultrafast to veryslow. Slower makes a smaller file at the same quality, but takes longer.</td></tr>
+  <tr><td><b>Copy picture if only sound or subs change</b></td><td>Ticked: when only the sound changes, the picture is copied as it is (minutes instead of an hour). When only the subtitles change, the sound is copied too, so it takes seconds. Untick it to re-encode the picture anyway, e.g. to make the file smaller.</td></tr>
+</table>
+<ul>
+  <li>Format, Codec and Speed are remembered between sessions.</li>
+  <li><b>NVIDIA GPU</b> codecs appear only if this PC can encode on an NVIDIA graphics card. They're about 3&times; faster, but the files are bigger at the same quality.</li>
+  <li><b>Copy original</b> keeps the picture exactly as it is. It only works with no picture edits and no trim; otherwise <b>What will be done</b> turns amber and H.264 is used.</li>
+</ul>
+<h3 id="what">What will be done</h3>
+<p>One line each: the new file's name, its size, its length, the codec, what happens to the sound and the subtitles, then the changes
+(e.g. <i>colour, trimmed, 720p</i>). Anything that needs your attention is added in amber.</p>
+</section>
+
+<!-- ============================================================== -->
+<section id="saving" data-title="Saving the new film">
+<h2>Saving the new film</h2>
+<ol class="steps">
+  <li>Go to the SAVE workspace (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>) and check <b>What will be done</b>.</li>
+  <li>Press <b>Save New Video</b> (or <kbd>Ctrl</kbd>+<kbd>Enter</kbd> again).</li>
+  <li>Watch the orange box beside the workspace tabs: the new file's name, the bar, the percentage, the speed and the time left.
+      The other tabs are greyed out until the save is complete or stopped. They follow the picture, so subtitle tracks, which FFmpeg writes far faster, don't pull them ahead. A short sound plays when it's done.</li>
+</ol>
+<ul>
+  <li><b>Abort</b> (in the SAVE workspace, or <b>File &gt; Abort the Save</b>) stops it. Afterwards the box shows how it went; <b>&#10005;</b> hides it.</li>
+  <li>The new film is called <code>&lt;original name&gt; [LF]</code>, or <code>&lt;original name&gt; [LF+]</code> when the <b>Subtitle Band</b> is added. What was done (e.g. <i>cropped, colour, 720p, -20 LUFS, stereo downmix</i>)
+      and "Little Freddy" are written inside the file. Video Info, VLC and MediaInfo show them.</li>
+  <li>If the format can't hold the sound or subtitles you chose, you're asked first.</li>
+</ul>
+<h3 id="report">The save report</h3>
+<p>Every save writes <code>&lt;new name&gt; - Freddy Report.txt</code> beside the new film (and a <code>.json</code> copy): each change made,
+the sound settings, how the save went (time, speed, sizes), the estimate against what really happened, and the exact FFmpeg command.</p>
+<h3 id="parameters">Video parameters</h3>
+<ul>
+  <li><b>File &gt; Save Video Parameters</b> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) saves every edit and the export settings to
+      <code>&lt;film name&gt;_parameters.json</code>. Every save writes this file too.</li>
+  <li><b>File &gt; Load Video Parameters</b> (<kbd>Ctrl</kbd>+<kbd>L</kbd>) puts them on the film that's open, which can be any film.
+      The crop is scaled to fit, and anything the new film doesn't have is left out; the Log says what changed.</li>
+</ul>
+<h3 id="estimate">Estimate Time</h3>
+<p><b>Estimate Time</b> (above Save New Video, or <kbd>Ctrl</kbd>+<kbd>E</kbd>) times five short samples of the save with your exact settings, then shows:</p>
+<ul>
+  <li>how long the whole save will take, and how big the file will be;</li>
+  <li>where the time goes (reading, resizing, each picture edit, encoding);</li>
+  <li>tested ways to speed it up, each with the time saved and an <b>Apply</b> button.</li>
+</ul>
+</section>
+
+<!-- ============================================================== -->
+<section id="video-info" data-title="Video Information">
+<h2>Video Information</h2>
+<p><b>Video Info</b> (above the preview, or <kbd>Ctrl</kbd>+<kbd>I</kbd>) shows everything ffprobe finds in the film: size, length,
+container and bitrate; each video track (codec, picture size, frame rate, colour, HDR); each audio track (codec, language, channels);
+the subtitle tracks, cover pictures, chapters and tags, including Freddy's own. <b>Copy</b> and <b>Save as Text</b> keep a copy.</p>
+</section>
+
+<!-- ============================================================== -->
+<section id="settings" data-title="Settings">
+<h2>Settings</h2>
+<p><b>File &gt; Settings</b>:</p>
+<table>
+  <tr><th>Setting</th><th>What it does</th></tr>
+  <tr><td><b>FFmpeg Location</b></td><td>Freddy uses the ffmpeg.exe beside him, or the one on the PATH. Browse to use another copy.</td></tr>
+  <tr><td><b>Default Output Folder</b></td><td>Leave it empty to save beside the original film.</td></tr>
+  <tr><td><b>Remember last input folder</b></td><td>New Project starts in the folder you used last.</td></tr>
+  <tr><td><b>Read (decode) videos on the graphics card</b></td><td>Much quicker for 4K and H.265 films on most PCs; the picture is the same. Estimate Time measures whether it helps.</td></tr>
+  <tr><td><b>Keep the PC quick while saving</b></td><td>Saves, Estimate Time and the Audio Inspector give way to other programs, and FFmpeg uses only 60% of the processor's threads (12 of 20, say), so the PC stays usable. Saves with colour or Shadows are just as fast; plain saves (just a resize) take about a fifth longer. Untick it for full speed.</td></tr>
+</table>
+</section>
+
+<!-- ============================================================== -->
+<section id="menus" data-title="The menus">
+<h2>The menus</h2>
+<p>Every function is in the menus, with its key beside it. <kbd>Alt</kbd> and the first letter opens a menu
+(<kbd>Alt</kbd>+<kbd>F</kbd>, <kbd>E</kbd>, <kbd>V</kbd>, <kbd>P</kbd>, <kbd>T</kbd>, <kbd>H</kbd>).</p>
+<ul>
+  <li><b>Greyed items</b> can't be used yet: most need a film open, and some wait while a save runs.</li>
+  <li><b>Items take you to their place.</b> Reset Colour opens the Colour Workspace, Reset Sound the Audio Workspace,
+      Auto-detect Black Bars the Crop tab, so you see what changed.</li>
+</ul>
+<table>
+  <tr><th>Menu</th><th>What's in it</th></tr>
+  <tr><td><b>File</b></td><td>Projects, Batch Save, New Project (Open a Film), Close Project; Save New Video (the SAVE workspace), Abort the Save, Estimate Save Time; Choose the Output File, Open the Output Folder, Save Current Frame as Image; Add Subtitle File, Video Information; Save / Load Video Parameters; Settings; Exit</td></tr>
+  <tr><td><b>Edit</b></td><td>Reset Crop, Stretch, Resize, Colour, Effects, Subtitles, Scrolling Intro or Sound; Clear Start / End; Reset All Edits</td></tr>
+  <tr><td><b>View</b></td><td>Video / Colour / Audio / Save Workspace; the five tool tabs; Original, Result, Split; Show Subtitles in the Preview, Show Log; Full Screen</td></tr>
+  <tr><td><b>Play</b></td><td>Play / Pause; back / forward 10 seconds, 1 second, 1 frame; Go to a Time; Set Start / End Position, Clear Start / End</td></tr>
+  <tr><td><b>Tools</b></td><td>Auto-detect Black Bars; Use the Sound Suggestion; Favourites</td></tr>
+  <tr><td><b>Help</b></td><td>Help Contents; Keyboard Shortcuts; Quick Guide (in the Log), Crop - How it works, Crop Mode and Stretch Mode, Audio Accessibility; FFmpeg Info, Save a Problem Report; About</td></tr>
+</table>
+</section>
+
+<!-- ============================================================== -->
+<section id="keys" data-title="Keyboard shortcuts">
+<h2>Keyboard shortcuts</h2>
+<p>The Ctrl keys work from any of Freddy's windows, and with Caps Lock on.</p>
+<table>
+  <tr><th>Key</th><th>Does</th></tr>
+  <tr><td><kbd>F1</kbd></td><td>This help, at the part you're in</td></tr>
+  <tr><td><kbd>F11</kbd> / <kbd>Esc</kbd></td><td>Full screen on / off</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>1</kbd> to <kbd>Ctrl</kbd>+<kbd>4</kbd></td><td>VIDEO / COLOUR / AUDIO / SAVE workspace</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>O</kbd></td><td>Projects (open a film)</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>W</kbd></td><td>Close Project</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>The SAVE workspace; there, Save New Video</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>E</kbd></td><td>Estimate Save Time</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>I</kbd></td><td>Video Information</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd> / <kbd>Ctrl</kbd>+<kbd>L</kbd></td><td>Save / Load Video Parameters</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>G</kbd></td><td>Go to a time (the time box)</td></tr>
+  <tr><td><kbd>Space</kbd></td><td>Play / Pause</td></tr>
+  <tr><td><kbd>,</kbd> / <kbd>.</kbd></td><td>Back / forward one second</td></tr>
+  <tr><td><kbd>[</kbd> / <kbd>]</kbd></td><td>Set Start / Set End</td></tr>
+  <tr><td><kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd></td><td>Original / Result / Split view</td></tr>
+  <tr><td><kbd>Home</kbd></td><td>Back to the very start of the video</td></tr>
+  <tr><td>Arrow keys</td><td>Crop both sides evenly (on the Crop tab only)</td></tr>
+</table>
+<div class="note"><b>Note:</b> the single keys (Space, Home, the arrows, 1 2 3, comma, full stop, brackets) don't act while you're typing in a box.
+Click the preview first.</div>
+<figure><img src="images/shortcuts.jpg" alt="The Keyboard Shortcuts window" style="max-width:340px"><figcaption>Help &gt; Keyboard Shortcuts.</figcaption></figure>
+</section>
+
+<!-- ============================================================== -->
+<section id="ffmpeg-info" data-title="FFmpeg Info">
+<h2>FFmpeg Info</h2>
+<p>Little Freddy does its work with two other programs, <b>FFmpeg</b> and <b>FFprobe</b>. <b>Help &gt; FFmpeg Info</b> shows
+which ones are being used and whether they have everything needed. It takes a few seconds to check.</p>
+<p>The line at the top is <b>green</b> when all is well, and <b>amber</b> when something is missing.</p>
+<table>
+  <tr><th>Page</th><th>What it shows</th></tr>
+  <tr><td><b>Summary</b></td><td>FFmpeg and FFprobe found or not, where they are and their versions; anything missing; which graphics card (GPU) encoders work on this PC; the computer's details</td></tr>
+  <tr><td><b>Build</b></td><td>The version, licence, libraries and the settings FFmpeg was built with</td></tr>
+  <tr><td><b>Encoders</b></td><td>Every format FFmpeg can write. Type in the search box to find one, e.g. 264 or aac</td></tr>
+  <tr><td><b>Decoders</b></td><td>Every format FFmpeg can read, with the same search box</td></tr>
+</table>
+<ul>
+  <li><b>Copy Report</b> copies all four pages, ready to paste into an email.</li>
+  <li><b>Open FFmpeg Folder</b> shows the folder FFmpeg is in.</li>
+</ul>
+<div class="note"><b>"Not available" beside a GPU encoder</b> is normal: it only works with that make and model of graphics card.</div>
+</section>
+
+<!-- ============================================================== -->
+<section id="problem-report" data-title="Save a Problem Report">
+<h2>Save a Problem Report</h2>
+<p>If something goes wrong, <b>Help &gt; Save a Problem Report</b> gathers the details we need into one zip file.
+<b>Nothing is sent</b>: you save the file, then send it to us yourself.</p>
+<ol>
+  <li>Choose <b>Help &gt; Save a Problem Report</b>.</li>
+  <li>Type what went wrong: what you did, and what happened.</li>
+  <li>Read the report in the box below, if you like.</li>
+  <li>Press <b>Save Report</b>. It offers your Desktop.</li>
+  <li>Send us that zip file, for example attached to an email. <b>Open Its Folder</b> shows where it is.</li>
+</ol>
+<p><b>What it holds:</b> what you typed; the memory and free disk space; the <a href="#ffmpeg-info">FFmpeg Info</a> details;
+the last few FFmpeg runs and the last one that failed; program errors; and your settings, and the open project's settings.</p>
+<p><b>What it leaves out:</b> films, subtitle files and subtitle words. User and computer names and email addresses are always removed.
+Film and folder names are hidden too, unless you untick <b>Hide film and folder names</b>.</p>
+<div class="note"><b>Check what you type:</b> a film's title written in "What went wrong?" may not be hidden.</div>
+<p>Little Freddy keeps recent errors and FFmpeg results in a <code>Problem Report Logs</code> folder beside the app, so they are still
+there after a crash. It's best to save the report soon after the problem happens.</p>
+</section>
+
+<!-- ============================================================== -->
+<section id="trouble" data-title="Troubleshooting">
+<h2>Troubleshooting</h2>
+<table>
+  <tr><th>What you see</th><th>What to do</th></tr>
+  <tr><td>"ffmpeg not found"</td><td>Put <code>ffmpeg.exe</code> and <code>ffprobe.exe</code> in the same folder as Freddy, or point to them in <b>File &gt; Settings</b>.</td></tr>
+  <tr><td>No NVIDIA GPU choices</td><td>They only appear when this PC can encode on an NVIDIA graphics card. H.264 and H.265 on the processor always work.</td></tr>
+  <tr><td>What will be done (the SAVE workspace) is amber</td><td>Read it: something needs your attention, e.g. resizing above the film's size, or sound the format can't hold.</td></tr>
+  <tr><td>"Already made by Little Freddy"</td><td>This film has been through Freddy before. Saving it again compresses the picture twice: start from the original if you can.</td></tr>
+  <tr><td>Saving is slow</td><td>Try <a href="#estimate">Estimate Time</a>: it tests faster ways and has Apply buttons. Copy picture if only sound or subs change saves a lot of time.</td></tr>
+  <tr><td>The sound graph stops partway</td><td>The film was opened before Windows had finished copying it. Close it and open it again once the copy is done; it's measured again.</td></tr>
+  <tr><td>Subtitles come too early or too late</td><td>Use <a href="#time-shift">Find Timing</a>, or move them with the Basic Linear Time Shift buttons.</td></tr>
+  <tr><td>VLC plays the new film with its subtitles off</td><td>In VLC, set <b>Tools &gt; Preferences &gt; Subtitles / OSD &gt;
+      Preferred subtitle language</b> to <code>eng,en</code>, save, and reopen VLC. See <a href="#subtitles">Subtitles</a>.</td></tr>
+  <tr><td>Picture subtitles sit off after cropping</td><td>PGS and VobSub subtitles are placed for the original frame. Use a text (SRT) file instead, or don't crop.</td></tr>
+  <tr><td>Batch Save says "Needs opening once"</td><td>Press <b>Prepare</b>. Freddy opens each such project once so it can work out how to save it. See <a href="#batch-save">Batch Save</a>.</td></tr>
+  <tr><td>Batch Save says "Not ready"</td><td>The project needs a choice from you (subtitles the format can't hold, or PCM sound in MP4). Open it, choose, and it becomes ready.</td></tr>
+  <tr><td>A key does nothing</td><td>Click the preview first: the single keys don't act while you're typing in a box.</td></tr>
+  <tr><td>Something else goes wrong</td><td><a href="#problem-report">Save a Problem Report</a> and send it to us.</td></tr>
+</table>
+</section>
+
+<!-- ============================================================== -->
+<section id="about" data-title="About">
+<h2>About</h2>
+<p><b>Little Freddy Video Editor</b> 4.0, by JELLY-JAZZ SOFTWARE. Free, and brought to you by JELLY JAZZ.</p>
+<p>If he's useful to you, you can buy us a coffee: <b>Help &gt; About</b> has the link (paypal.me/jellyjazzsoftware). Entirely optional.</p>
+<p>Built with Python, CustomTkinter, Pillow and FFmpeg.</p>
+</section>
+
+</main>
+
+<script>
+// The contents, from the sections and their h3s; search; and the section in view marked.
+(function () {
+  var toc = document.getElementById("toc"), sections = document.querySelectorAll("main section");
+  sections.forEach(function (s) {
+    var li = document.createElement("li"), a = document.createElement("a");
+    a.href = "#" + s.id; a.textContent = s.dataset.title; li.appendChild(a); li.dataset.section = s.id;
+    var subs = s.querySelectorAll("h3[id]");
+    if (subs.length) {
+      var ul = document.createElement("ul");
+      subs.forEach(function (h) {
+        var l2 = document.createElement("li"), a2 = document.createElement("a");
+        a2.href = "#" + h.id; a2.textContent = h.textContent; l2.appendChild(a2); ul.appendChild(l2);
+      });
+      li.appendChild(ul);
+    }
+    toc.appendChild(li);
+    var top = document.createElement("a"); top.href = "#welcome"; top.className = "top"; top.textContent = "▲ top";
+    if (s.id !== "welcome") s.insertBefore(top, s.firstChild);
+  });
+
+  var input = document.getElementById("search"), found = document.getElementById("found");
+  function clearMarks() {
+    document.querySelectorAll("main mark").forEach(function (m) { m.replaceWith(document.createTextNode(m.textContent)); });
+    document.querySelectorAll("main section").forEach(function (s) { s.normalize(); });
+  }
+  function markIn(node, word) {
+    var walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT, null), hits = [], t;
+    while ((t = walker.nextNode())) {
+      if (t.parentNode.closest("script, style, .top")) continue;
+      if (t.nodeValue.toLowerCase().indexOf(word) >= 0) hits.push(t);
+    }
+    hits.forEach(function (t) {
+      var text = t.nodeValue, low = text.toLowerCase(), frag = document.createDocumentFragment(), i = 0, j;
+      while ((j = low.indexOf(word, i)) >= 0) {
+        frag.appendChild(document.createTextNode(text.slice(i, j)));
+        var m = document.createElement("mark"); m.textContent = text.slice(j, j + word.length); frag.appendChild(m);
+        i = j + word.length;
+      }
+      frag.appendChild(document.createTextNode(text.slice(i)));
+      t.replaceWith(frag);
+    });
+  }
+  input.addEventListener("input", function () {
+    clearMarks();
+    var word = input.value.trim().toLowerCase(), shown = 0;
+    sections.forEach(function (s) {
+      var hit = !word || s.textContent.toLowerCase().indexOf(word) >= 0;
+      s.classList.toggle("hidden", !hit);
+      toc.querySelector('[data-section="' + s.id + '"]').classList.toggle("hidden", !hit);
+      if (hit) { shown++; if (word) markIn(s, word); }
+    });
+    found.textContent = word ? (shown ? shown + " section" + (shown === 1 ? "" : "s") + " with “" + input.value.trim() + "”"
+                                      : "Nothing found") : "";
+  });
+  input.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { input.value = ""; input.dispatchEvent(new Event("input")); }
+    if (e.key === "Enter") { var m = document.querySelector("main mark"); if (m) m.scrollIntoView({block: "center"}); }
+  });
+
+  var links = toc.querySelectorAll("a");
+  function here() {
+    var best = null;
+    document.querySelectorAll("main section:not(.hidden), main h3[id]").forEach(function (el) {
+      if (el.getBoundingClientRect().top < 120) best = el.id;
+    });
+    links.forEach(function (a) { a.classList.toggle("here", a.getAttribute("href") === "#" + best); });
+  }
+  window.addEventListener("scroll", here, {passive: true});
+  here();
+
+  // Opened at a section (F1 in the app): the browser jumps there before the pictures have their
+  // height, so it lands too high. Go there again once everything has loaded.
+  function goToSection() {
+    var id = decodeURIComponent(location.hash.slice(1)), el = id && document.getElementById(id);
+    if (el) el.scrollIntoView({behavior: "instant", block: "start"});
+    here();
+  }
+  if (location.hash) {
+    window.addEventListener("load", function () { goToSection(); setTimeout(goToSection, 250); });
+  }
+})();
+</script>
+</body>
+</html>

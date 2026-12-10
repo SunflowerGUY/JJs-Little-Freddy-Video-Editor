@@ -1,0 +1,50 @@
+# Built programs and release zips: these go on the GitHub Releases page, not in the repo
+dist/
+build/
+RELEASES/
+*.exe
+*.zip
+*.msi
+*.mp4
+*.mp3
+*.mkv
+*.wav
+!Ffffreddy.mp4
+!freddy-finish.mp3
+!Little Freddy- Linux/Ffffreddy.mp4
+!Little Freddy- Linux/freddy-finish.mp3
+__pycache__/
+*.pyc
+
+# Your own settings and logs (they hold real film paths)
+settings.json
+FFVE-settings.json
+Projects/
+Problem Report Logs/
+Audio Inspector cache/
+
+# Test data, scratch work and handovers
+OLD VERSIONS/
+TEST CLIPS/
+DRAWING SPEED TEST/
+HANDOVER*
+Sound Evaluation 26 Oct 2026/
+SOCIAL MEDIA PROMOTION/
+DOCUMENTS/
+Little Freddy Video Editor Conversion Report.txt
+RELEASE NOTES - draft.md
+graphify-out/
+.claude/
+.graphifyignore
+*.docx
+*.psd
+ARTWORK/Colour Chart Test/
+ARTWORK/Grey Scale Test/
+ARTWORK/*Mockup*
+
+# Not used by the app, or not mine to publish
+ARTWORK/5-women.jpg
+ARTWORK/Waves C1 Compressor.jpg
+ARTWORK/Funny Christmas Tree.jpg
+ARTWORK/Colour-Test-Card.png
+ARTWORK/*.drp
