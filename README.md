@@ -265,5 +265,6 @@ Windows may show a **SmartScreen** warning the first time you run the EXE, becau
 
 ## 👤 Credits
 
-**Developed by Adrian Newington** — **JELLY-JAZZ SOFTWARE** | **Coding by [Emergent.ai](https://emergent.ai)**
+**Developed by Adrian Newington** — **JELLY-JAZZ SOFTWARE** | **Coding by [Claude.ai](https://claude.ai)**
+
 GitHub: [github.com/SunflowerGUY/JJs-Little-Freddy-Video-Editor](https://github.com/SunflowerGUY/JJs-Little-Freddy-Video-Editor) · Online help: [sunflowerguy.github.io/JJs-Little-Freddy-Video-Editor](https://sunflowerguy.github.io/JJs-Little-Freddy-Video-Editor/)
