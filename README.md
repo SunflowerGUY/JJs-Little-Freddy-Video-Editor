@@ -1,6 +1,6 @@
 # Little Freddy Video Editor 🎬✂️
 
-**Version 4.0** — 11 December 2026. See the [changelog](CHANGELOG.md) for every version.
+**Version 4.1** — 12 December 2026. See the [changelog](CHANGELOG.md) for every version.
 
 A dark-themed, full-screen video editor for [FFmpeg](https://ffmpeg.org), built with Python and CustomTkinter, for **Windows** and **Linux**.
 
@@ -49,7 +49,7 @@ The window opens **maximised**. **F11** (or **View > Full Screen**) switches to 
 | **Resize** | (The Stretch tab until v3.0.) **Crop Mode** (the frame shrinks to the crop) or **Stretch Mode** (the crop is stretched back to the original frame size, pushing black edges out of the picture). **Stretch**: **Width / Height** from 50% to 250%, and **Stretch to shape** works out the stretch for 4:3, 16:9, 1.85:1, 2.39:1, 1:1 or 9:16. **Resize**: keep size, 2160p (4K), 1440p, 1080p, 720p, 480p, 360p, 50%, 25%, or a **Custom** width × height, with or without **Keep proportions**. Lanczos scaling, in the same pass. |
 | **Colour Workspace** | The second tab above the preview (**Ctrl+2**), beside the Video Workspace. The **Scopes** sit in a column on the right of the preview (waveform over RGB Parade; in the Video Workspace too), always in view, and the picture fits the space beside them; the colour sliders are in the right-hand panel, which scrolls on its own. **Sharpness** (Sharpen / Soften, Clarity, Denoise; with **Reset All** for the whole workspace), **Vibrance** (Linear Dodge or Screen), **Auto Levels**, **Warmer / Cooler** (colour temperature, from about 3,500 K to 15,000 K; 0 = 6,500 K daylight) and **Tint** (green ↔ magenta), **Gamma Adjust** (Red / Green / Blue, linked or unlinked), **Black Levels** (each colour's darkest shade moved down or up on its own, with **Auto** to take each to black), **Basics** (Brightness / Contrast / Saturation) and **Shadows**. **Contrast** is a film-style S-curve centred on the video's own average level (measured from a few frames when it opens), with black and white kept in place, so it changes contrast rather than brightness, even on dark films. The **Scopes** are a **luminance waveform** (0 = black to 100 = white, with the darkest and brightest levels and how much is crushed to pure black or clipped to pure white) and an **RGB Parade** (red, green and blue waveforms side by side, with each colour's darkest and brightest levels): level bottoms mean neutral blacks, and one colour sitting higher or lower shows a colour cast. They measure the picture being previewed (Original, or the finished After picture for Result and Split), update as the sliders move, and leave letterbox bars out. The Log isn't shown here: the sliders need the room. |
 | **Effects** | **Rotate** 90° right, 180° or 90° left; **Mirror** and **Upside down**; **Deinterlace**; **Fade in** from and **fade out** to black (0.5 to 5 s, and the sound fades too). |
-| **Audio** | **Keep** (copied untouched), **Adjust** or **Remove**. **Audio Track**: all tracks, or just one (multi-language files show the multi-language icon). **Adjust** adds FFmpeg Toolkit's **Audio Accessibility** options: **Mode** Off / **Dynamic Normaliser** / **Loudness Compression** (-14, -16, -20, -23 or -27 LUFS), **Compressor** (presets, a curve graph you can drag, Threshold / Ratio / Knee / Attack / Release / Makeup, Auto makeup to the target), **Channels** Original Layout / **Stereo Downmix (Clear Dialogue)**, **Output Codec** PCM (Editing) or AAC 256 kb/s (Server Storage), and **Volume** ±20 dB. **Show audio inspector** (a tick box at the top of the tab) floats a window centred over the preview, a little narrower than it, with the **loudness all through the film**: before as a royal blue shape, after (the save) as a bold yellow line (worked out by FFmpeg with the save's own settings, so it is what you will get), the peaks behind in steel blue, red marks where the sound would clip, an amber line at the Loudness Compression target, and for 5.1 sound the **centre (dialogue) channel** in its own lane. Underneath, the loudness before and after in words. Volume and fades show at once; a new Mode, Channels or trim is measured again in about 15-25 s for a 2-hour 5.1 film (Loudness Compression, which can't be split up, takes about 2-3 minutes). Click or drag in it to move the preview there. |
+| **Audio** | **Keep** (copied untouched), **Adjust** or **Remove**. **Audio Track**: all tracks, or just one (multi-language files show the multi-language icon). **Adjust** adds FFmpeg Toolkit's **Audio Accessibility** options: **Mode** Off / **Dynamic Normaliser** / **Loudness Compression** (-14, -16, -20, -23 or -27 LUFS), **Compressor** (presets, a curve graph you can drag, Threshold / Ratio / Knee / Attack / Release / Makeup, Auto makeup to the target), **Channels** Original Layout / **Stereo Downmix (Clear Dialogue)** / **Mono** from the Left Channel, the Right Channel or both mixed (a stereo film with one silent side is spotted, warned about over the graph and fixed by **Use the suggestion**), **Output Codec** PCM (Editing) or AAC 256 kb/s (Server Storage), and **Volume** ±20 dB. **Show audio inspector** (a tick box at the top of the tab) floats a window centred over the preview, a little narrower than it, with the **loudness all through the film**: before as a royal blue shape, after (the save) as a bold yellow line (worked out by FFmpeg with the save's own settings, so it is what you will get), the peaks behind in steel blue, red marks where the sound would clip, an amber line at the Loudness Compression target, and for 5.1 sound the **centre (dialogue) channel** in its own lane. Underneath, the loudness before and after in words. Volume and fades show at once; a new Mode, Channels or trim is measured again in about 15-25 s for a 2-hour 5.1 film (Loudness Compression, which can't be split up, takes about 2-3 minutes). Click or drag in it to move the preview there. |
 | **Subtitles** | **Show subtitles in the preview** (over the picture as you play). A tick box for each subtitle track (number, language, title, format, forced/default), with **All** / **None** and **Important Subtitle Info**; only the ticked tracks go into the new file. **Add subtitles from a file**: SRT, ASS or WebVTT, with **Add Subtitle File...**, by dropping the file on the preview, or with **Add** beside the files Freddy finds next to the film (or in its `Subs` folder); each goes in as a track you can switch on or off, tagged with its language (guessed from the file name, e.g. `2_English.srt` or `Film.fr.srt`; a menu changes it). **Adjust Timing** beside each ticked text track of the film's own copies it out beside the film (e.g. `Film - track 1 English.srt`) and adds it as a file, with the timing controls and **Find Timing**; the track itself is unticked. A **Formats** box sums up what MKV, MP4 and MOV can hold (MKV turns MP4's own text subtitles into SRT). **Subtitle Band**: a textured band under the picture for the subtitles to sit in (see the 2.2 changelog). **Edit > Reset Subtitles** ticks them all again, takes out any added files and the band. |
 
 Double-click any slider to reset it. Each section has its own **Reset**, and **Edit > Reset All Edits** resets everything. Opening a video always starts it with **no edits**.
@@ -149,7 +149,7 @@ Data tracks and chapters are not copied to the new file.
 ### Option B — Run from source
 ```bash
 pip install customtkinter pillow tkinterdnd2
-python "LITTLE FREDDY_v4-0-W.py"
+python "LITTLE FREDDY_v4-1-W.py"
 ```
 
 ---
@@ -209,7 +209,7 @@ The Ctrl shortcuts work from any of Freddy's windows (the Audio Inspector and Sc
 
 ```
 LITTLE FREDDY/
-├── LITTLE FREDDY_v4-0-W.py         # The app (Windows)
+├── LITTLE FREDDY_v4-1-W.py         # The app (Windows)
 ├── build.bat                       # Builds the Windows EXE with PyInstaller
 ├── check_updates.py                # Lists package updates at the end of a build (installs nothing)
 ├── generate_ico.py                 # Makes FF-V-app_icon.ico from FF Video Editor.png during the build
@@ -228,7 +228,7 @@ LITTLE FREDDY/
 ├── images/                         # Source artwork for the crop tool's arrow keys
 ├── screenshots/                    # Images used in this README
 └── Little Freddy- Linux/
-    ├── LITTLE FREDDY_v4-0-L.py     # The app (Linux)
+    ├── LITTLE FREDDY_v4-1-L.py     # The app (Linux)
     ├── install.sh                  # One-time installer
     ├── run.sh                      # Launcher (always runs the newest version)
     ├── lf_app_icon.png             # Menu / desktop icon
@@ -238,7 +238,7 @@ LITTLE FREDDY/
     └── Little Freddy Linux Instructions.docx / .pdf  # Step-by-step Mint guide
 ```
 
-The Windows and Linux scripts share the same code apart from the Windows-only parts (the drive-activity lights, for example), and carry their own version tag (`4.0.W` / `4.0.L`). Settings are saved in `FFVE-settings.json` next to the app.
+The Windows and Linux scripts share the same code apart from the Windows-only parts (the drive-activity lights, for example), and carry their own version tag (`4.1.W` / `4.1.L`). Settings are saved in `FFVE-settings.json` next to the app.
 
 ---
 

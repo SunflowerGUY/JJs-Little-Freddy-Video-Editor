@@ -11,7 +11,7 @@ datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 
 
 a = Analysis(
-    ['LITTLE FREDDY_v4-0-W.py'],
+    ['LITTLE FREDDY_v4-1-W.py'],
     pathex=[],
     binaries=binaries,
     datas=datas,
@@ -31,7 +31,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='LITTLE FREDDY_v4-0-W',
+    name='LITTLE FREDDY_v4-1-W',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

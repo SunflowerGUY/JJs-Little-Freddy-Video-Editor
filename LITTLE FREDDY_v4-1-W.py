@@ -27,7 +27,7 @@ import jj_ffmpeg_info_ctk as ffinfo   # Help > FFmpeg Info
 import jj_getting_started_ctk as started   # Help > Getting Started, and the first run
 import jj_problem_report_ctk as problems   # Help > Save a Problem Report
 from tkinter import filedialog, messagebox, Menu
-from PIL import Image as PilImage, ImageChops, ImageDraw, ImageFilter, ImageTk
+from PIL import Image as PilImage, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageTk
 
 import jj_about_coffee_ctk as about   # the coffee card in Help > About (4 Nov 2026)
 
@@ -39,7 +39,7 @@ except ImportError:
     TkinterDnD = DND_FILES = None
 
 
-APP_VERSION = "4.0.L"
+APP_VERSION = "4.1.W"
 def _build_date():
     """The EXE's own date (or the script's, run as a script), so it never needs typing in
     (Adrian, 4 Nov 2026: About still said 23 October after later builds; as in the Subtitle Toolbox)."""
@@ -69,6 +69,7 @@ BLUE_HOVER = "#5a9dff"
 PURPLE = "#8b5cf6"
 GREEN = "#34d399"
 AMBER = "#fbbf24"
+ORANGE = "#fb923c"  # nothing chosen yet (the Scrolling Intro's files)
 RED = "#f87171"
 SELECTED = "#223b6c"    # blue tint on CARD: selected sidebar item, dropdown hover
 HOVER = "#24305a"
@@ -696,6 +697,104 @@ if sys.platform == "win32":
         "startupinfo": _startupinfo,
         "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000),
     }
+
+# Drive thermometers in Batch Save (19 Nov 2026). (green up to, amber up to, wait for it to cool above) in °C.
+# Read straight from Windows' storage query: no administrator rights, no helper program.
+DRIVE_TEMP_LIMITS_HDD = (45, 50, 55)
+DRIVE_TEMP_LIMITS_SSD = (60, 70, 75)
+
+class DriveWatch:
+    """Reads drive temperatures for the Batch Save thermometers (Windows only; elsewhere it does nothing)."""
+
+    def __init__(self):
+        tmp = tempfile.gettempdir()
+        self.script = os.path.join(tmp, "freddy-drive-temps.ps1")
+        self.out = os.path.join(tmp, "freddy-drive-temps.json")
+        self.stop_file = os.path.join(tmp, "freddy-drive-temps.stop")
+        self.state = "idle"   # idle, running or declined (the Windows question was answered No)
+        self.started = 0.0
+
+    @staticmethod
+    def letter_of(path):
+        drive = os.path.splitdrive(os.path.abspath(path))[0]
+        return drive[0].upper() if len(drive) == 2 and drive[1] == ":" else None
+
+    def describe(self, letters):
+        """{letter: {"disk": number, "name": model, "limits": (green, amber, wait)}} for local drive letters."""
+        if sys.platform != "win32" or not letters:
+            return {}
+        quoted = ",".join(f"'{l}'" for l in sorted(letters))
+        # WMI answers in under a second; the Get-Partition cmdlet took 17 seconds to load on the first call.
+        ps = ("foreach ($l in " + quoted + ") { "
+              "$p = Get-CimInstance -Query (\"ASSOCIATORS OF {Win32_LogicalDisk.DeviceID='\" + $l + \":'} "
+              "WHERE AssocClass=Win32_LogicalDiskToPartition\"); "
+              "$n = ($p | Select-Object -First 1).DiskIndex; "
+              "if ($null -ne $n) { "
+              "$d = Get-CimInstance -Namespace root/microsoft/windows/storage -ClassName MSFT_PhysicalDisk "
+              "-Filter (\"DeviceId='\" + $n + \"'\"); "
+              "\"$l|$n|$($d.FriendlyName)|$($d.MediaType)|$($d.BusType)\" } }")
+        try:
+            encoded = base64.b64encode(ps.encode("utf-16-le")).decode("ascii")
+            result = subprocess.run(["powershell", "-NoProfile", "-EncodedCommand", encoded], capture_output=True,
+                                    text=True, timeout=40, **SUBPROCESS_WINDOW_KWARGS)
+        except Exception:
+            return {}
+        found = {}
+        for line in result.stdout.splitlines():
+            parts = line.strip().split("|")
+            if len(parts) != 5 or not parts[1].isdigit():
+                continue
+            letter, disk, name, media, bus = parts
+            ssd = media.strip() in ("4", "SSD") or bus.strip() in ("17", "NVMe")  # 4 = SSD, 17 = NVMe
+            found[letter] = {"disk": disk, "name": name.strip() or "drive",
+                             "limits": DRIVE_TEMP_LIMITS_SSD if ssd else DRIVE_TEMP_LIMITS_HDD}
+        return found
+
+    def start(self, disk_ids):
+        """Nothing to start: the temperature is asked for directly (no administrator rights needed)."""
+        self.state = "running"
+        self.started = time.time()
+
+    @staticmethod
+    def _query(number):
+        """One drive's temperature in °C, or None. Windows' own storage query (StorageDeviceTemperatureProperty),
+        which a normal program may ask; it works for SATA and NVMe drives inside the PC, and most USB drives
+        don't answer it."""
+        import ctypes
+        import ctypes.wintypes as wt
+        import struct
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.CreateFileW.restype = wt.HANDLE
+        kernel.CreateFileW.argtypes = [wt.LPCWSTR, wt.DWORD, wt.DWORD, wt.LPVOID, wt.DWORD, wt.DWORD, wt.HANDLE]
+        kernel.DeviceIoControl.argtypes = [wt.HANDLE, wt.DWORD, wt.LPVOID, wt.DWORD, wt.LPVOID, wt.DWORD,
+                                           ctypes.POINTER(wt.DWORD), wt.LPVOID]
+        handle = kernel.CreateFileW(f"\\\\.\\PhysicalDrive{number}", 0, 3, None, 3, 0, None)
+        if handle is None or handle == wt.HANDLE(-1).value:
+            return None
+        try:
+            query = struct.pack("<II4x", 52, 0)   # StorageDeviceTemperatureProperty, standard query (12 bytes)
+            buf = ctypes.create_string_buffer(512)
+            got = wt.DWORD(0)
+            if not kernel.DeviceIoControl(handle, 0x2D1400, query, len(query), buf, 512, ctypes.byref(got), None):
+                return None
+            count = struct.unpack_from("<H", buf, 12)[0]
+            if not count:
+                return None
+            temp = struct.unpack_from("<h", buf, 26)[0]
+            return temp if 0 < temp < 150 else None
+        except Exception:
+            return None
+        finally:
+            kernel.CloseHandle(handle)
+
+    def read(self, disk_ids):
+        """{disk number as text: °C or None}."""
+        if sys.platform != "win32":
+            return {}
+        return {d: self._query(int(d)) for d in disk_ids}
+
+    def stop(self):
+        self.state = "idle"
 
 
 def full_speed(proc):
@@ -2501,7 +2600,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         for label, group, tab in (("Reset Crop", "crop", "Crop"), ("Reset Stretch", "stretch", "Resize"),
                                   ("Reset Resize", "resize", "Resize"),
                                   ("Reset Effects", "effects", "Effects"),
-                                  ("Reset Subtitles", "subtitles", "Subtitles")):
+                                  ("Reset Subtitles", "subtitles", "Subtitles"),
+                                  ("Reset Scrolling Intro", "intro", "Intro")):
             edit_items.append((label, "", video_ws(lambda g=group: self._reset(g), tab), idle_video))
         edit_items += [
             ("Reset Colour", "", colour_ws(lambda: self._reset("colour")), idle_video),
@@ -2538,7 +2638,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
              lambda: self._set_workspace(self._WORKSPACES[3]), always),
             None,
         ]
-        for tab in ("Crop", "Resize", "Effects", "Subtitles"):
+        for tab in ("Crop", "Resize", "Effects", "Subtitles", "Intro"):
             view_items.append(("radio", f"{tab} Tab", mv["tab"], tab, "", video_ws(tab=tab), always))
         view_items.append(None)
         for number, view in ((1, "Original"), (2, "Result"), (3, "Split")):
@@ -4229,6 +4329,15 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         # The Subtitle Band (11 Nov 2026, from the Subtitle Toolbox): a textured band under
         # the picture for the subtitles to sit in, so they don't cover a wide film's picture.
         "subtitle_band": False,
+        # The Scrolling Intro (25 Nov 2026): text rolling up over black, or over a dimmed picture, before
+        # the film starts. The words are kept in the settings themselves, so a project is complete.
+        "intro_on": False,
+        "intro_text": "", "intro_text_name": "",   # the words, and the file they came from
+        "intro_bg": False, "intro_image": "",      # False: black; True: the picture (a path)
+        "intro_dim": 50,        # percent: how far the picture is darkened
+        "intro_speed": 58,      # tenths of a percent of the picture's height, per second
+        "intro_size": 49,       # tenths of a percent of the picture's height (the letters' height)
+        "intro_start": 1.0,     # seconds on the empty background before the words appear
     }
     # What each Reset button puts back.
     _RESET_GROUPS = {
@@ -4241,6 +4350,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
                   "channels", "audio_codec", "comp_preset", "comp_threshold", "comp_ratio", "comp_knee",
                   "comp_attack", "comp_release", "comp_detection", "comp_auto", "comp_makeup"),
         "subtitles": ("subtitle_tracks", "subtitle_files", "subtitle_band"),
+        "intro": ("intro_on", "intro_text", "intro_text_name", "intro_bg", "intro_image", "intro_dim",
+                  "intro_speed", "intro_size", "intro_start"),
         "trim": ("start", "end"),
     }
 
@@ -7911,14 +8022,14 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         # 15 Nov 2026: Resize sat alone in its tab).
         for name, builder in (("Crop", self._build_crop_tab), ("Resize", self._build_stretch_tab),
                               ("Effects", self._build_effects_tab),
-                              ("Subtitles", self._build_subtitles_tab)):
+                              ("Subtitles", self._build_subtitles_tab), ("Intro", self._build_intro_tab)):
             tab = tabs.add(name)
             scroll = ctk.CTkScrollableFrame(tab, fg_color="transparent")
             scroll.pack(fill="both", expand=True)
             builder(scroll)
         saved = self._settings.get("tools_tab")
         saved = "Resize" if saved == "Stretch" else saved
-        if saved in ("Crop", "Resize", "Effects", "Subtitles"):
+        if saved in ("Crop", "Resize", "Effects", "Subtitles", "Intro"):
             tabs.set(saved)
 
     def _remember_tab(self):
@@ -8153,7 +8264,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             value = float(value) if force else self._curve_value(key, value)
             if value == int(value):
                 value = int(value)
-        elif key in ("fade_in", "fade_out", "comp_makeup"):
+        elif key in ("fade_in", "fade_out", "comp_makeup", "intro_start"):
             value = round(float(value) * 2) / 2
         elif key == "comp_ratio":
             value = round(float(value), 1)
@@ -8169,7 +8280,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         if key in self._COMP_KEYS:
             self._set_comp_value(key, value)  # the preset becomes Custom
             return
-        self._edit_changed(render=key not in ("volume", "comp_makeup"))
+        self._edit_changed(render=key not in ("volume", "comp_makeup", "intro_dim", "intro_speed", "intro_size",
+                                              "intro_start"))
 
     # Crop tab
 
@@ -8685,6 +8797,247 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         self._make_slider(body, "fade_in", "Fade in from black", 0, 5, steps=10, fmt=seconds)
         self._make_slider(body, "fade_out", "Fade out to black", 0, 5, steps=10, fmt=seconds)
         self._note(body, "The sound fades with the picture (it's re-encoded to AAC to do it).")
+
+    # Intro tab (25 Nov 2026: the Scrolling Intro has its own tab, after Subtitles)
+
+    def _build_intro_tab(self, tab):
+        small = ctk.CTkFont(size=12)
+        top, body = self._section(tab, "Scrolling Intro - (Optional)", reset_group="intro")
+        intro_info = ("This feature is useful to add some context to foreign language films.\n"
+                      "The intro will be added to the start of this movie when it is saved.\n"
+                      "This feature has its own preview window.\n"
+                      "The timing of any pre-subtitles will be adjusted automatically")
+        self._make_info_icon(top, "Scrolling Intro", intro_info, tip=intro_info).pack(side="right", padx=(0, 6))
+        self._ui["intro_var"] = tk.BooleanVar(value=False)
+        box = ctk.CTkCheckBox(body, text="Add a scrolling text intro before the film", variable=self._ui["intro_var"],
+                              checkbox_width=18, checkbox_height=18, font=small, command=self._toggle_intro)
+        box.pack(anchor="w")
+        CTkToolTip(box, "Words rolling up the picture, over black or a dimmed picture, before the film starts: "
+                        "a short note to introduce the story. The picture is re-encoded, and the film (with its "
+                        "sound and subtitles) starts after the intro")
+        row = Row(body, fg_color="transparent")
+        row.pack(fill="x", pady=(8, 0))
+        ctk.CTkButton(row, text="Choose Text File...", width=140, height=28, font=small,
+                      command=self._choose_intro_text).pack(side="left")
+        self._ui["intro_text_note"] = self._note(body, "", pady=(2, 0))
+        row = Row(body, fg_color="transparent")
+        row.pack(fill="x", pady=(8, 0))
+        LightLabel(row, text="Background:", anchor="w", font=small).pack(side="left")
+        self._ui["intro_bg_seg"] = ctk.CTkSegmentedButton(row, values=["Black", "Picture"], width=130,
+                                                          command=self._set_intro_background)
+        self._ui["intro_bg_seg"].pack(side="left", padx=(8, 0))
+        ctk.CTkButton(row, text="Choose Picture...", width=130, height=28, font=small,
+                      command=self._choose_intro_picture).pack(side="left", padx=(8, 0))
+        self._ui["intro_image_note"] = self._note(body, "", pady=(2, 8))
+        self._make_slider(body, "intro_dim", "Dim the picture", 0, 90, steps=18,
+                          fmt=lambda v: f"{v}%" if v else "None")
+        self._make_slider(body, "intro_speed", "Speed of the text", 20, 150, steps=26,
+                          fmt=lambda v: f"{v / 10:.1f}")
+        self._make_slider(body, "intro_size", "Size of the letters", 25, 100, steps=15,
+                          fmt=lambda v: f"{v / 10:.1f}")
+        self._make_slider(body, "intro_start", "Wait before the text begins", 0, 10, steps=20,
+                          fmt=lambda v: f"{v:.1f} s" if v else "None")
+        self._ui["intro_note"] = self._note(body, "")
+        ctk.CTkButton(body, text="Preview the Intro", width=140, height=28, font=small,
+                      command=self._preview_intro).pack(anchor="w", pady=(8, 0))
+
+    def _toggle_intro(self):
+        self._ed["intro_on"] = bool(self._ui["intro_var"].get())
+        if self._ed["intro_on"] and not self._ed["intro_text"].strip():
+            self._choose_intro_text()
+            if not self._ed["intro_text"].strip():
+                self._ed["intro_on"] = False
+                self._ui["intro_var"].set(False)
+        self._edit_changed(render=False)
+
+    def _choose_intro_text(self):
+        folder = os.path.dirname(self._vid["path"]) if self._vid.get("path") else None
+        path = filedialog.askopenfilename(parent=self, title="Choose the intro's text file", initialdir=folder,
+                                          filetypes=[("Text files", "*.txt"), ("All files", "*.*")])
+        if not path:
+            return
+        try:
+            with open(path, "rb") as fh:
+                raw = fh.read(200_000)
+        except OSError as exc:
+            messagebox.showerror("Scrolling Intro", f"That file couldn't be read:\n\n{exc}", parent=self)
+            return
+        for charset in ("utf-8-sig", "cp1252"):
+            try:
+                text = raw.decode(charset)
+                break
+            except UnicodeDecodeError:
+                continue
+        text = text.replace("\r\n", "\n").replace("\r", "\n")[:20000]
+        if not text.strip():
+            messagebox.showinfo("Scrolling Intro", "That file has no words in it.", parent=self)
+            return
+        self._ed["intro_text"], self._ed["intro_text_name"] = text, os.path.basename(path)
+        self._ed["intro_on"] = True
+        self._ui["intro_var"].set(True)
+        self._edit_changed(render=False)
+
+    def _choose_intro_picture(self):
+        folder = os.path.dirname(self._ed["intro_image"] or self._vid.get("path") or "") or None
+        path = filedialog.askopenfilename(
+            parent=self, title="Choose the intro's background picture", initialdir=folder,
+            filetypes=[("Pictures", "*.png *.jpg *.jpeg *.bmp *.webp"), ("All files", "*.*")])
+        if not path:
+            return
+        try:
+            with PilImage.open(path) as probe:
+                probe.verify()
+        except Exception:
+            messagebox.showerror("Scrolling Intro", "That file isn't a picture Freddy can read.", parent=self)
+            return
+        self._ed["intro_image"], self._ed["intro_bg"] = path, True
+        self._ui["intro_bg_seg"].set("Picture")
+        self._edit_changed(render=False)
+
+    def _set_intro_background(self, value):
+        if value == "Picture" and not self._ed["intro_image"]:
+            self._choose_intro_picture()
+            if not self._ed["intro_image"]:
+                self._ui["intro_bg_seg"].set("Black")
+            return
+        self._ed["intro_bg"] = value == "Picture"
+        self._edit_changed(render=False)
+
+    def _update_intro_note(self):
+        e, w = self._ed, self._ui
+        if "intro_note" not in w:
+            return
+        name = e["intro_text_name"]
+        lines = len([ln for ln in e["intro_text"].split("\n") if ln.strip()])
+        bold = ctk.CTkFont(size=12, weight="bold")
+        has_text = bool(e["intro_text"].strip())
+        w["intro_text_note"].configure(
+            text=f"{name}  ({lines} lines)" if has_text else "No text chosen yet",
+            text_color=GREEN if has_text else ORANGE, font=bold)
+        image = e["intro_image"]
+        found = bool(image) and os.path.isfile(image)
+        w["intro_image_note"].configure(
+            text=(os.path.basename(image) + ("" if found else "  (not found: the background is black)"))
+            if image else "No picture chosen yet",
+            text_color=GREEN if found else ORANGE if not image else AMBER, font=bold)
+        if not (e["intro_on"] and self._vid.get("src") and e["intro_text"].strip()):
+            w["intro_note"].configure(
+                text="Tick it to roll the text up the picture before the film starts. "
+                     "The picture is re-encoded, and the sound and subtitles start with the film.", text_color=MUTED)
+            self._intro_preview_changed()
+            return
+        crawl = self._intro_numbers()[4]
+        lead = self._intro_seconds()
+        text = (f"The intro lasts {self._duration_words(lead)}: the words take {crawl:.0f} s to cross. "
+                "It fades in and out (1 s each). The film, its sound and its subtitles start after it. "
+                "Chapter marks aren't kept. "
+                "The picture is re-encoded.")
+        if e["intro_bg"] and not (e["intro_image"] and os.path.isfile(e["intro_image"])):
+            text += "\n⚠ The background picture isn't there, so the intro is on black."
+        w["intro_note"].configure(text=text, text_color=TEXT)
+        self._intro_preview_changed()
+
+    def _preview_intro(self):
+        """A small window that plays the intro at its real speed, as the saved film will have it. It
+        stays in step with the controls: any change (speed, size, dimming, picture, words...) shows at
+        once, and a finished crawl plays again."""
+        win = getattr(self, "_intro_preview", None)
+        if win and win["win"].winfo_exists():
+            win["win"].lift()
+            self._intro_preview_changed()
+            return
+        if not self._vid.get("src"):
+            messagebox.showinfo("Scrolling Intro", "Open the video first.", parent=self)
+            return
+        if not self._ed["intro_text"].strip():
+            self._choose_intro_text()
+            if not self._ed["intro_text"].strip():
+                return
+        top = ctk.CTkToplevel(self)
+        top.title("Preview the Intro")
+        top.transient(self)
+        pw = min(760, self.winfo_screenwidth() - 200)
+        canvas = tk.Canvas(top, width=pw, height=pw // 2, bg="black", highlightthickness=0)
+        canvas.pack(padx=10, pady=(10, 4))
+        clock = LightLabel(top, text="", text_color=MUTED, font=ctk.CTkFont(size=12))
+        clock.pack()
+        state = {"win": top, "canvas": canvas, "clock": clock, "pw": pw, "t0": time.perf_counter(),
+                 "after": None, "key": None, "item": canvas.create_image(0, 0, anchor="nw"), "photo": None,
+                 "done": False}
+        self._intro_preview = state
+
+        def close():
+            if state["after"]:
+                top.after_cancel(state["after"])
+            self._intro_preview = None
+            top.destroy()
+
+        row = Row(top, fg_color="transparent")
+        row.pack(pady=(4, 10))
+        ctk.CTkButton(row, text="Play Again", width=100, command=self._intro_preview_restart).pack(side="left", padx=4)
+        ctk.CTkButton(row, text="Close", width=100, command=close).pack(side="left", padx=4)
+        top.protocol("WM_DELETE_WINDOW", close)
+        self._intro_preview_frame()
+
+    def _intro_preview_restart(self):
+        st = getattr(self, "_intro_preview", None)
+        if not st:
+            return
+        if st["after"]:
+            st["win"].after_cancel(st["after"])
+            st["after"] = None
+        st["t0"], st["done"] = time.perf_counter(), False
+        self._intro_preview_frame()
+
+    def _intro_preview_changed(self):
+        """A control has changed: the preview window (if open) follows. It keeps its place in the
+        crawl, or plays again if it had finished."""
+        st = getattr(self, "_intro_preview", None)
+        if not st or not st["win"].winfo_exists():
+            return
+        if not (self._vid.get("src") and self._ed["intro_text"].strip()):
+            return
+        if st["done"]:
+            self._intro_preview_restart()
+        elif st["after"] is None:
+            self._intro_preview_frame()
+
+    def _intro_preview_frame(self):
+        st = self._intro_preview
+        if not st or not st["win"].winfo_exists():
+            return
+        st["after"] = None
+        e = self._ed
+        ow, oh, text, speed, _crawl = self._intro_numbers()
+        lead = self._intro_seconds()
+        pw = st["pw"]
+        k = pw / ow
+        ph = max(2, round(oh * k))
+        key = (e["intro_text"], e["intro_size"], e["intro_bg"], e["intro_image"], e["intro_dim"], ow, oh)
+        if key != st["key"]:  # words, size, picture or dimming changed: draw them again
+            bg = self._intro_bg_image(ow, oh)
+            st["base"] = (bg or PilImage.new("RGB", (ow, oh), (0, 0, 0))).resize((pw, ph), PilImage.LANCZOS)
+            st["words"] = text.resize((pw, max(1, round(text.height * k))), PilImage.LANCZOS)
+            st["canvas"].configure(width=pw, height=ph)
+            st["key"] = key
+        t = time.perf_counter() - st["t0"]
+        img = st["base"].copy()
+        y = round((oh - (t - e["intro_start"]) * speed) * k)
+        if y < ph and t < lead:
+            img.paste(st["words"], (0, y), st["words"])
+        fade = self._INTRO_FADE  # the same fade in and out as the saved intro
+        level = max(0.0, min(1.0, t / fade, (lead - t) / fade))
+        if level < 1.0:
+            img = PilImage.blend(PilImage.new("RGB", img.size, (0, 0, 0)), img.convert("RGB"), level)
+        st["photo"] = ImageTk.PhotoImage(img)
+        st["canvas"].itemconfigure(st["item"], image=st["photo"])
+        if t >= lead:
+            st["done"] = True
+            st["clock"].configure(text=f"The film starts here ({lead:.0f} s)")
+            return
+        st["done"] = False
+        st["clock"].configure(text=f"{t:.0f} s of {lead:.0f} s")
+        st["after"] = st["win"].after(40, self._intro_preview_frame)
 
     def _set_rotate(self, value):
         self._ed["rotate"] = self._ROTATIONS[value]
@@ -10478,6 +10831,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         self._show_makeup_slider()
         self._fill_subtitle_list()
         w["band_var"].set(bool(e.get("subtitle_band")))
+        w["intro_var"].set(bool(e.get("intro_on")))
+        w["intro_bg_seg"].set("Picture" if e.get("intro_bg") else "Black")
 
     def _reset(self, *groups):
         for group in groups or self._RESET_GROUPS:
@@ -10575,6 +10930,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             w["resize_note"].configure(text="", text_color=MUTED)
 
         self._update_band_note(loaded)
+        self._update_intro_note()
 
         # Colour
         kelvin = self._temperature_kelvin(e["colour"]["temp"])
@@ -10799,6 +11155,163 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             colour = AMBER
         self._ui["band_note"].configure(text=text, text_color=colour)
 
+    # ---- the Scrolling Intro (25 Nov 2026) ----
+    # Words rolling up the picture, over black or a dimmed still, before the film starts (Adrian's
+    # idea for A Distant Neighborhood: a short note to introduce the story). The words are drawn
+    # here into one tall picture (so their length is known exactly, and the preview shows what
+    # FFmpeg will make); FFmpeg slides it up over the lead-in, and the film, its sound and its
+    # subtitles all start that many seconds later.
+
+    _INTRO_TAIL = 2.0       # seconds of empty background after the words have gone, before the film
+    _INTRO_FADE = 1.0       # seconds: the intro fades in from black and out to black (fixed, Adrian 25 Nov 2026)
+    _INTRO_SIDE = 0.08      # the share of the width left empty each side of the words
+    _INTRO_FONTS = ("arial.ttf", "segoeui.ttf", "DejaVuSans.ttf", "LiberationSans-Regular.ttf", "FreeSans.ttf")
+
+    def _intro_on(self):
+        """True when a video is open and the Scrolling Intro is ticked and has words."""
+        e = self._ed
+        return bool(e.get("intro_on")) and bool((e.get("intro_text") or "").strip()) and bool(self._vid.get("src"))
+
+    def _intro_font(self, px):
+        for name in self._INTRO_FONTS:
+            try:
+                return ImageFont.truetype(name, px)
+            except OSError:
+                continue
+        return ImageFont.load_default(px)
+
+    def _intro_lines(self, font, width):
+        """The words as lines: the file's own line breaks kept, and any line too wide for the
+        picture folded at a space."""
+        limit = width * (1 - 2 * self._INTRO_SIDE)
+        measure = ImageDraw.Draw(PilImage.new("L", (1, 1)))
+        lines = []
+        for raw in self._ed["intro_text"].replace("\r", "").split("\n"):
+            raw = raw.strip()
+            if not raw:
+                lines.append("")
+                continue
+            current = ""
+            for word in raw.split():
+                trial = f"{current} {word}" if current else word
+                if current and measure.textlength(trial, font=font) > limit:
+                    lines.append(current)
+                    current = word
+                else:
+                    current = trial
+            lines.append(current)
+        while lines and not lines[0]:
+            lines.pop(0)
+        while lines and not lines[-1]:
+            lines.pop()
+        return lines
+
+    def _intro_text_image(self, width, height):
+        """The whole text as one tall transparent picture `width` wide: white letters with a black
+        outline, centred, for a picture `height` tall (the letters are a share of it)."""
+        e = self._ed
+        key = (e["intro_text"], e["intro_size"], width, height)
+        cached = getattr(self, "_intro_text_cache", None)
+        if cached and cached[0] == key:
+            return cached[1]
+        px = max(8, round(height * e["intro_size"] / 1000))
+        font = self._intro_font(px)
+        lines = self._intro_lines(font, width)
+        step = round(px * 1.45)
+        stroke = max(1, round(px / 16))
+        pad = stroke * 2 + 2
+        img = PilImage.new("RGBA", (width, max(1, step * len(lines)) + 2 * pad), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(img)
+        for i, line in enumerate(lines):
+            if line:
+                draw.text((width / 2, pad + i * step), line, font=font, fill=(255, 255, 255, 255), anchor="mt",
+                          stroke_width=stroke, stroke_fill=(0, 0, 0, 255))
+        self._intro_text_cache = (key, img)
+        return img
+
+    def _intro_bg_image(self, width, height):
+        """The background picture, filled to width x height (cropped, not squashed) and dimmed;
+        None when the background is plain black (or the picture can't be read)."""
+        e = self._ed
+        path = e.get("intro_image")
+        if not (e.get("intro_bg") and path and os.path.isfile(path)):
+            return None
+        try:
+            key = (path, os.path.getmtime(path), width, height, e["intro_dim"])
+            cached = getattr(self, "_intro_bg_cache", None)
+            if cached and cached[0] == key:
+                return cached[1]
+            img = PilImage.open(path).convert("RGB")
+            scale = max(width / img.width, height / img.height)
+            img = img.resize((max(width, round(img.width * scale)), max(height, round(img.height * scale))),
+                             PilImage.LANCZOS)
+            left, top = (img.width - width) // 2, (img.height - height) // 2
+            img = img.crop((left, top, left + width, top + height))
+            factor = 1 - e["intro_dim"] / 100
+            img = img.point(lambda v: round(v * factor))
+        except (OSError, ValueError):
+            return None
+        self._intro_bg_cache = (key, img)
+        return img
+
+    def _intro_numbers(self):
+        """(width, height, text picture, pixels per second, seconds the words take to cross)
+        for the finished picture."""
+        ow, oh = self._output_size()
+        text = self._intro_text_image(ow, oh)
+        speed = max(1.0, oh * self._ed["intro_speed"] / 1000)
+        return ow, oh, text, speed, (oh + text.height) / speed
+
+    def _intro_seconds(self):
+        """How long the lead-in is (0 without the intro): a pause, the words crossing, a pause."""
+        if not self._intro_on():
+            return 0.0
+        crawl = self._intro_numbers()[4]
+        return round(self._ed["intro_start"] + crawl + self._INTRO_TAIL, 2)
+
+    def _intro_files(self):
+        """(background picture file or None, text picture file) for FFmpeg to read, made only when
+        they have changed."""
+        ow, oh, text, _speed, _crawl = self._intro_numbers()
+        made = self.__dict__.setdefault("_intro_made", {})
+        bg = self._intro_bg_image(ow, oh)
+        out = []
+        for name, img, key in (("bg", bg, (self._ed["intro_image"], self._ed["intro_dim"], ow, oh)),
+                               ("text", text, (self._ed["intro_text"], self._ed["intro_size"], ow, oh))):
+            if img is None:
+                out.append(None)
+                continue
+            path = self._tmp_name(f"freddy_intro_{name}_%s.png")
+            if made.get(path) != key or not os.path.isfile(path):
+                img.save(path)
+                made[path] = key
+            out.append(path)
+        return out[0], out[1]
+
+    def _intro_graph(self, source, bg_input, text_input, eight_bit):
+        """The -filter_complex for a save with the intro. `source`: the picture's own filtered
+        stream as a filter label (e.g. "[pic]"). The lead-in (black) is put before the film, the
+        dimmed picture laid over it, then the text slid up from below the frame. Output: [intro]."""
+        ow, oh, _text, speed, _crawl = self._intro_numbers()
+        lead = self._intro_seconds()
+        start = self._ed["intro_start"]
+        fade = self._INTRO_FADE
+
+        def fades(extra):  # in from black over the first second, out to black over the last
+            return f"fade=t=in:st=0:d={fade:g}{extra},fade=t=out:st={lead - fade:.3f}:d={fade:g}{extra}"
+
+        graph = f"{source}tpad=start_duration={lead:.3f}:color=black[padded];"
+        current = "[padded]"
+        if bg_input is not None:
+            graph += (f"[{bg_input}:v]scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,{fades('')}[bgp];"
+                      f"{current}[bgp]overlay=0:0:eof_action=pass:format=auto[withbg];")
+            current = "[withbg]"
+        graph += (f"[{text_input}:v]format=rgba,{fades(':alpha=1')}[txt];"
+                  f"{current}[txt]overlay=x=0:y='{oh}-(t-{start})*{speed:.4f}':eof_action=pass:format=auto")
+        if eight_bit:
+            graph += ",format=yuv420p"
+        return graph + "[intro]"
+
     def _base_size(self):
         """Size after cropping: the crop box, or (Stretch Mode) the original frame."""
         if self._ed["fill_frame"]:
@@ -10940,8 +11453,10 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
     def _projects_dir(self):
         # The one store (Adrian, 16 Nov 2026): the EXE sits in a "dist" folder inside the Freddy
         # folder, and uses that folder's Projects, as the script does, not a second store in dist.
+        # Only from "dist" (26 Nov 2026): installed in C:\JJ-Software, a C:\Projects folder
+        # that happens to exist must not take the place of C:\JJ-Software\Projects.
         beside = os.path.join(self._app_dir, "Projects")
-        if getattr(sys, "frozen", False):
+        if getattr(sys, "frozen", False) and os.path.basename(self._app_dir).lower() == "dist":
             shared = os.path.join(os.path.dirname(self._app_dir), "Projects")
             if os.path.isdir(shared):
                 return shared
@@ -11091,7 +11606,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             return {"version": self._RECIPE_VERSION, "built": time.strftime("%Y-%m-%d %H:%M:%S"),
                     "app_version": APP_VERSION, "ready": not reasons, "reason": "; ".join(reasons),
                     "film": input_path, "output": out, "ffmpeg": self._ffmpeg_path, "changes": changes,
-                    "kept_seconds": end - start, "duration": (end - start) if self._vid["duration"] else None,
+                    "kept_seconds": end - start + self._intro_seconds(),
+                    "duration": (end - start) if self._vid["duration"] else None,
                     "fps": self._vid.get("fps"), "prep_sig": signature,
                     "pre": pre, "prep_files": [f for f in files if f not in made_by_pre], "cmd": cmd}
         except Exception:
@@ -11860,19 +12376,19 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         head = Row(outer, fg_color="transparent")
         head.pack(fill="x")
         LightLabel(head, text="Batch Save", font=ctk.CTkFont(size=18, weight="bold")).pack(side="left")
-        LightLabel(head, text="Tick the projects to save. Freddy saves them one after another, without opening them in the video editor.",
+        LightLabel(head, text="TICK THE PROJECTS TO WRITE TO DISK. \nFreddy saves them one after another, without the need to open them in the video editor.",
                    text_color=GREEN, font=small).pack(side="left", padx=(16, 0), pady=(4, 0))
 
-        listing = ctk.CTkScrollableFrame(outer, fg_color=CARD, corner_radius=8, height=380)
-        listing.pack(fill="both", expand=True, pady=(12, 0))
+        middle = Row(outer, fg_color="transparent")
+        middle.pack(fill="both", expand=True, pady=(12, 0))
+        listing = ctk.CTkScrollableFrame(middle, fg_color=CARD, corner_radius=8, height=380)
+        listing.pack(side="left", fill="both", expand=True)
         log_box = ctk.CTkTextbox(outer, height=230, font=ctk.CTkFont(family=MONO_FONT, size=11), fg_color=INSET,
                                  wrap="none")
         log_box.pack(fill="x", pady=(10, 0))
         log_box.configure(state="disabled")
         self._add_batch_log_menu(log_box)
 
-        # A reminder (Adrian, 17 Nov 2026: twice he walked away for hours, thinking the batch was
-        # running when it was waiting for SAVE ALL). It covers the log until SAVE ALL is clicked.
         banner = ctk.CTkFrame(outer, fg_color=INSET, corner_radius=6)
         banner_inner = Row(banner, fg_color=INSET)
         banner_inner.place(relx=0.5, rely=0.5, anchor="center")
@@ -11897,12 +12413,188 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             except tk.TclError:
                 pass
 
+        # ---- Drive thermometers (19 Nov 2026): always showing while this window is open, one for each drive
+        # the ticked films are read from or saved to (every project's drives while nothing is ticked) ----
+        watch = DriveWatch()
+        temps_panel = ctk.CTkFrame(middle, fg_color=CARD, corner_radius=8)
+        gauges = []          # one per physical drive involved in any usable project
+        drive_of = {}        # drive letter -> info from watch.describe()
+
+        def usable_rows():
+            return [r for r in state["rows"] if r["kind"] in ("ready", "saved")
+                    and isinstance((r["project"].get("recipe") or {}).get("output"), str)]
+
+        def current_rows():
+            if state.get("batch_rows"):
+                return state["batch_rows"]
+            usable = usable_rows()
+            ticked = [r for r in usable if r["var"].get()]
+            return ticked or usable
+
+        def update_layout(*_args):
+            if not gauges:
+                return
+            reads, writes = set(), set()
+            for row in current_rows():
+                for path, bucket in ((row["project"]["film"], reads), (row["project"]["recipe"]["output"], writes)):
+                    letter = watch.letter_of(path)
+                    if letter in drive_of:
+                        bucket.add(letter)
+            shown = 0
+            for g in gauges:
+                g["cell"].pack_forget()
+                r_letters = {l for l in reads if drive_of[l]["disk"] == g["id"]}
+                w_letters = {l for l in writes if drive_of[l]["disk"] == g["id"]}
+                g["active"] = bool(r_letters or w_letters)
+                if not g["active"]:
+                    continue
+                g["letters"] = ", ".join(sorted(r_letters | w_letters)) + ":"
+                if g.get("polled"):
+                    paint(g)
+                role = " and ".join(w for w in ("Reading from" if r_letters else "", "Saving to" if w_letters else "") if w)
+                g["label"].configure(text=f"{role} {', '.join(sorted(r_letters | w_letters))}:\n{g['name']}")
+                g["cell"].pack(side="top", fill="x", padx=12, pady=8)
+                shown += 1
+            if shown:
+                if not temps_panel.winfo_ismapped():
+                    temps_panel.pack(side="right", fill="y", padx=(10, 0), before=getattr(listing, "_parent_frame", listing))
+            else:
+                temps_panel.pack_forget()
+
+        THERMO_W, THERMO_H = 150, 128
+        BANDS = ("#2a9fd6", "#3fb0b8", "#9ccc4d", "#d4e030", "#ffd400", "#ff9a00", "#ff5a00", "#ff2a1a")  # cold to hot
+
+        def draw_thermo(canvas, temp, colour, words, limits=DRIVE_TEMP_LIMITS_HDD, letter=""):
+            """A thermometer: a tube with a rainbow that rises with the temperature, a blue bulb, a scale of
+            ticks on its right, and the reading beside it (Adrian's picture, 19 Nov 2026)."""
+            canvas.delete("all")
+            cx, top, base = 34, 8, 96          # tube centre, tube top, where the tube meets the bulb
+            half, rim = 11, 3
+            # outline: tube and bulb in one pale shape, then the dark inside
+            canvas.create_oval(cx - half - rim, top - rim, cx + half + rim, top + 2 * half + rim, fill=TEXT, outline=TEXT)
+            canvas.create_rectangle(cx - half - rim, top + half, cx + half + rim, base + 4, fill=TEXT, outline=TEXT)
+            canvas.create_oval(cx - 17 - rim, base - 6 - rim, cx + 17 + rim, base + 28 + rim, fill=TEXT, outline=TEXT)
+            canvas.create_oval(cx - half, top, cx + half, top + 2 * half, fill=INSET, outline=INSET)
+            canvas.create_rectangle(cx - half, top + half, cx + half, base + 6, fill=INSET, outline=INSET)
+            # the rainbow, up to the level
+            # The rainbow is scaled to the drive's own limits, so it reaches the red band exactly when the drive
+            # is too hot: 20°C is the bottom, the green limit is half way, the amber limit three quarters, the
+            # wait limit the top (Adrian, 19 Nov 2026: "colour changing through to RED when it gets dangerous").
+            green_limit, amber_limit, wait_limit = limits
+            if temp is None:
+                fraction = 0.0
+            elif temp <= green_limit:
+                fraction = 0.5 * max(0.0, temp - 20) / (green_limit - 20)
+            elif temp <= amber_limit:
+                fraction = 0.5 + 0.25 * (temp - green_limit) / (amber_limit - green_limit)
+            else:
+                fraction = min(1.0, 0.75 + 0.25 * (temp - amber_limit) / (wait_limit - amber_limit))
+            col_top = top + 4
+            level = base - fraction * (base - col_top)
+            band_h = (base - col_top) / len(BANDS)
+            for i, colour_i in enumerate(BANDS):
+                y_low = base - i * band_h
+                y_high = y_low - band_h
+                if level < y_low:
+                    canvas.create_rectangle(cx - half + 3, max(y_high, level), cx + half - 3, y_low + 1,
+                                            fill=colour_i, outline=colour_i)
+            canvas.create_rectangle(cx - half + 3, base - 1, cx + half - 3, base + 8, fill=BANDS[0], outline=BANDS[0])
+            canvas.create_oval(cx - 17, base - 3, cx + 17, base + 28, fill="#2f4a9e", outline="#2f4a9e")
+            for i in range(9):                  # the scale, to the right of the tube
+                y = top + 6 + i * (base - top - 12) / 8
+                canvas.create_line(cx + 20, y, cx + (38 if i % 2 == 0 else 30), y, fill=MUTED, width=2)
+            if letter:
+                canvas.create_text(cx + 50, 34, text=letter, fill=colour, anchor="w",
+                                   font=("Segoe UI", 20, "bold"))
+            canvas.create_text(cx + 50, 72 if letter else 56, text=words, fill=colour, anchor="w", justify="left",
+                               font=("Segoe UI", 14 if temp is not None else 9, "bold" if temp is not None else "normal"))
+
+        def paint(g):
+            t = g.get("temp")
+            if isinstance(t, (int, float)):
+                green, amber, _wait = g["limits"]
+                colour = GREEN if t <= green else AMBER if t <= amber else "#ff5c5c"
+                draw_thermo(g["canvas"], t, colour, f"{t:.0f}°C", g["limits"], g.get("letters", ""))
+            else:
+                draw_thermo(g["canvas"], None, MUTED, "no\nreading", g["limits"], g.get("letters", ""))
+
+        def build_gauges(drives):
+            for child in temps_panel.winfo_children():
+                child.destroy()
+            gauges.clear()
+            LightLabel(temps_panel, text="Drive Temperatures", font=bold, text_color=TEXT).pack(side="top", pady=(10, 0))
+            for info in drives:
+                cell = Row(temps_panel, fg_color=CARD)
+                label = LightLabel(cell, text="", font=small, text_color=MUTED, anchor="w", justify="left")
+                label.pack(fill="x")
+                canvas = tk.Canvas(cell, width=THERMO_W, height=THERMO_H, bg=CARD, highlightthickness=0)
+                canvas.pack(pady=(2, 0))
+                draw_thermo(canvas, None, MUTED, "reading...", info["limits"])
+                gauges.append({"id": info["disk"], "name": info["name"], "limits": info["limits"], "cell": cell,
+                               "label": label, "canvas": canvas, "temp": None, "active": False})
+            update_layout()
+
+        def poll_temps():
+            if not state.get("watching"):
+                return
+            try:
+                if not dialog.winfo_exists():
+                    return
+            except tk.TclError:
+                return
+            temps = watch.read([g["id"] for g in gauges])
+            for g in gauges:
+                t = temps.get(g["id"])
+                g["temp"] = t if isinstance(t, (int, float)) and t > 0 else None
+                g["polled"] = True
+                paint(g)
+            dialog.after(5000, poll_temps)
+
+        def begin_watch():
+            """When the window opens: finds the drives of every usable project, shows their thermometers,
+            then starts reading them."""
+            letters = set()
+            for row in usable_rows():
+                for path in (row["project"]["film"], row["project"]["recipe"]["output"]):
+                    letter = watch.letter_of(path)
+                    if letter:
+                        letters.add(letter)
+
+            def work():
+                found = watch.describe(letters)
+                drives = {}
+                for letter, info in found.items():
+                    drives.setdefault(info["disk"], {"disk": info["disk"], "name": info["name"],
+                                                     "limits": info["limits"]})
+                ordered = sorted(drives.values(), key=lambda d: d["disk"])
+                if not ordered:
+                    return
+
+                def show_panel():
+                    try:
+                        if not dialog.winfo_exists():
+                            return
+                    except tk.TclError:
+                        return
+                    drive_of.update(found)
+                    state["watching"] = True
+                    watch.start([d["disk"] for d in ordered])
+                    build_gauges(ordered)
+                    poll_temps()
+                on_main(show_panel)
+            threading.Thread(target=work, daemon=True).start()
+
+        def end_watch():
+            watch.stop()
+            state["watching"] = False
+
         def new_row(project):
             frame = ctk.CTkFrame(listing, fg_color=CARD_2, corner_radius=8)
             frame.pack(fill="x", padx=4, pady=3)
             top = Row(frame, fg_color=CARD_2)
             top.pack(fill="x", padx=10, pady=(8, 2))
             var = tk.BooleanVar(value=False)
+            var.trace_add("write", update_layout)
             name = project.get("name") or os.path.basename(project["film"])
             box = ctk.CTkCheckBox(top, text=name, variable=var, font=bold, checkbox_width=20, checkbox_height=20)
             box.pack(side="left")
@@ -12077,6 +12769,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             self._strip_name.configure(text="Batch Save")
             self._progress_label.configure(text="Batch Save: starting", text_color=MUTED)
             self._set_operation_running(True)
+            state["batch_rows"] = chosen
+            update_layout()
             threading.Thread(target=worker, args=(chosen,), daemon=True).start()
 
         def on_main(fn):
@@ -12093,6 +12787,19 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
                 if fraction is not None:
                     row["bar"].set(fraction)
             on_main(apply)
+
+        def cool_down(row):
+            """Before a film starts: if a drive is above its limit, wait until it is 5 degrees under it."""
+            def hot(margin):
+                return [g for g in list(gauges)
+                        if g.get("active") and isinstance(g.get("temp"), (int, float)) and g["temp"] > g["limits"][2] - margin]
+            if not hot(0):
+                return
+            self._log(log_box, "A drive is too hot. Waiting for it to cool before the next film.\n")
+            while hot(5) and not self._abort_event.is_set():
+                worst = max(g["temp"] for g in hot(5))
+                set_row(row, f"Waiting for a drive to cool ({worst:.0f}°C)", AMBER)
+                time.sleep(10)
 
         def worker(chosen):
             total = len(chosen)
@@ -12123,6 +12830,10 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
                     left_out += 1
                     set_row(row, "Left out (unticked)", MUTED, 0, SAVE_MUTED)
                     continue
+                cool_down(row)
+                if self._abort_event.is_set():
+                    set_row(row, "Skipped (aborted)", AMBER)
+                    continue
                 on_main(lambda n=number: self._progress_label.configure(
                     text=f"Batch Save: {n} of {total}", text_color=TEXT))
                 outcome = run_one(row, project, recipe)
@@ -12132,6 +12843,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             everything = saved_count == total
 
             def finish():
+                state["batch_rows"] = None
+                update_layout()
                 state["busy"] = False
                 abort_btn.configure(state="disabled")
                 refresh_buttons()
@@ -12278,6 +12991,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         def close():
             if state["busy"]:
                 return
+            end_watch()
             self._batch_dialog = None
             try:
                 dialog.destroy()
@@ -12307,6 +13021,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         for project in self._list_projects():
             new_row(project)
         refresh_buttons()
+        begin_watch()
         dialog.protocol("WM_DELETE_WINDOW", close)
         dialog.bind("<Escape>", lambda _e: close())
 
@@ -12529,6 +13244,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         "volume": (-20, 20), "start": (0, None), "end": (0, None),
         "comp_threshold": (-60, 0), "comp_ratio": (1, 20), "comp_knee": (0, 18), "comp_attack": (1, 200),
         "comp_release": (20, 2000), "comp_makeup": (0, 24), "sound_model": (1, 2),
+        "intro_dim": (0, 90), "intro_speed": (20, 150), "intro_size": (25, 100), "intro_start": (0, 10),
     }
     # What a loaded colour setting may be: wider than the sliders (since 21 October
     # they cover only the useful part), so settings saved with the old, longer
@@ -12655,6 +13371,9 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
                                 "shift": round(max(-self._SHIFT_LIMIT, min(self._SHIFT_LIMIT, float(s["shift"]))), 3)
                                 if self._real_number(s.get("shift")) else 0.0}
                                for s in value if isinstance(s, dict) and isinstance(s.get("path"), str)]
+            elif key in ("intro_text", "intro_text_name", "intro_image"):
+                if isinstance(value, str):
+                    ed[key] = value[:20000]
             elif key in self._PARAM_CHOICES:
                 value = self._OLD_CHOICE_NAMES.get(value, value)
                 if value in self._PARAM_CHOICES[key]:
@@ -12890,6 +13609,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             words.append("colour")
         if self._band_on():
             words.append("subtitle band")
+        if self._intro_on():
+            words.append("scrolling intro")
         if (e["rotate"] or e["mirror"] or e["flip"] or e["sharpen"] or e["clarity"] or e["denoise"]
                 or e["fade_in"] or e["fade_out"]):
             words.append("effects")  # anything on the Effects tab
@@ -13872,7 +14593,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
                     return "pcm", ["MP4 doesn't reliably support PCM sound: choose MKV or MOV, or AAC."]
                 return "pcm", []
             return "aac", []
-        if e["fade_in"] or e["fade_out"]:
+        if e["fade_in"] or e["fade_out"] or self._intro_on():  # the intro delays the sound: re-encoded
             return "aac", []
         allowed = self._COPY_AUDIO_OK.get(ext)
         if allowed is not None:
@@ -13888,6 +14609,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         can): the picture can only be passed through if nothing changes it."""
         if self._band_on():
             return "Copy original can't add the Subtitle Band"
+        if self._intro_on():
+            return "Copy original can't add the Scrolling Intro"
         if self._video_filters(tonemap=False):
             return "Copy original can't apply picture edits"
         if self._is_trimmed():
@@ -13954,6 +14677,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         hdr += ", deinterlaced" if self._ed.get("deinterlace") else ""
         hdr += ", SD colours made HD (BT.709)" if self._sd_to_hd() else ""
         hdr += ", Subtitle Band added" if self._band_on() else ""
+        hdr += ", Scrolling Intro added" if self._intro_on() else ""
         return f"{name[self._encoder()]}, CRF {self._crf_var.get()}, {self._speed_var.get()}{decode}{hdr}"
 
     @staticmethod
@@ -14269,7 +14993,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
 
     _TRIM_LEAD = 1.0  # seconds: the first of a start point's two jumps lands this far before it
 
-    def _build_command(self, out, drop_subtitles=(), codec=None, speed=None, gpu_decode=None, added_subs=True):
+    def _build_command(self, out, drop_subtitles=(), codec=None, speed=None, gpu_decode=None, added_subs=True,
+                       with_intro=True):
         """The whole FFmpeg command. drop_subtitles: subtitle tracks (0:s:N)
         to leave out because the format can't hold them. codec / speed /
         gpu_decode replace the Codec, Speed and graphics-card decoding
@@ -14291,7 +15016,10 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         # copied can't be cut mid-way, so they started at the keyframe: on Mamma
         # Mia (keyframes 10 s apart) a clip began with 4.6 s of sound and no
         # picture. The fades are timed from where FFmpeg starts reading.
-        lead = min(ss, self._TRIM_LEAD)
+        # With the Scrolling Intro the picture and sound are re-encoded, so one exact jump is enough
+        # (lead 0); the film's copied subtitles come from a second look at the film (below).
+        intro = self._intro_seconds() if (with_intro and self._intro_on()) else 0.0
+        lead = 0.0 if intro else min(ss, self._TRIM_LEAD)
         window = (ss - lead, length + lead) if ss > 0 else None
         if ss > 0:
             cmd += ["-ss", f"{ss - lead:.3f}"]
@@ -14308,25 +15036,46 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         # out 1 s late (A Farewell to Arms, 27 Oct 2026). Copied, they come out within 10 ms.
         added = self._added_subtitles() if added_subs else []
         for k, sub in enumerate(added, 1):
-            if ss > 0:
-                cmd += ["-itsoffset", f"{lead - ss:.3f}"]
+            if ss > 0 or intro:
+                cmd += ["-itsoffset", f"{lead - ss + intro:.3f}"]
             cmd += ["-i", self._prepared_subtitle_path(k, sub, ext)]
         # The film's own text subtitles going into a trimmed MP4, the same way: pulled
         # out whole beforehand (_pulled_subtitles), then copied in.
         pulled = self._pulled_subtitles(ext, drop_subtitles) if added_subs else []
         for i in pulled:
-            cmd += ["-itsoffset", f"{lead - ss:.3f}", "-i", self._pulled_subtitle_path(i, ext)]
+            cmd += ["-itsoffset", f"{lead - ss + intro:.3f}", "-i", self._pulled_subtitle_path(i, ext)]
         # The Subtitle Band's picture: the last input, so the subtitle inputs keep their numbers.
         band = self._band_on() and not self._copies_video(ext)
         band_art = self._band_art_path() if band else None
         band_input = 1 + len(added) + len(pulled) if band_art else None
         if band_art:
             cmd += ["-i", band_art]
-        if ss > 0:
+        next_input = 1 + len(added) + len(pulled) + (1 if band_art else 0)
+        # The Scrolling Intro's pictures (the background, the words), held for the length of the lead-in,
+        # and the film again, for its own subtitles only: moved later by the lead-in (an -itsoffset on
+        # the film itself would move its picture and sound, which the filters shift already).
+        bg_input = text_input = film_late_input = None
+        subs = [i for i in self._kept_subtitles() if i not in drop_subtitles]
+        if intro:
+            bg_file, text_file = self._intro_files()
+            if bg_file:
+                bg_input, next_input = next_input, next_input + 1
+                cmd += ["-loop", "1", "-t", f"{intro:.3f}", "-i", bg_file]
+            text_input, next_input = next_input, next_input + 1
+            cmd += ["-loop", "1", "-t", f"{intro:.3f}", "-i", text_file]
+            if any(i not in pulled for i in subs):
+                film_late_input, next_input = next_input, next_input + 1
+                if ss > 0:
+                    cmd += ["-ss", f"{ss:.3f}"]
+                cmd += ["-itsoffset", f"{intro:.3f}", *deep_look(self._vid["path"]), "-i", self._vid["path"]]
+        if ss > 0 and lead:
             cmd += ["-ss", f"{lead:.3f}"]
         if self._is_trimmed():
-            cmd += ["-t", f"{length:.3f}"]
-        cmd += ["-map", "[band]" if band else self._vmap(), "-map_metadata", "0"]
+            cmd += ["-t", f"{length + intro:.3f}"]
+        # Chapter marks would be early by the lead-in, so with the intro they are left out.
+        if intro:
+            cmd += ["-map_chapters", "-1"]
+        cmd += ["-map", "[intro]" if intro else "[band]" if band else self._vmap(), "-map_metadata", "0"]
         if self._copies_video(ext):
             cmd += ["-c:v", "copy"]
             if self._vid["vcodec"] == "hevc" and ext in (".mp4", ".m4v", ".mov"):
@@ -14335,7 +15084,14 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             encoder = self._encoder(codec)
             h264 = encoder in ("libx264", "h264_nvenc")
             vf = self._video_filters(window, eight_bit=h264)
-            if band:
+            if intro:
+                if band:
+                    graph = self._band_graph(vf, band_input, h264) + ";"
+                else:
+                    graph = f"[{self._vmap()}]{vf or 'null'}[pic];"
+                graph += self._intro_graph("[band]" if band else "[pic]", bg_input, text_input, h264)
+                cmd += ["-filter_complex", graph, "-sws_flags", self._SWS_FLAGS]
+            elif band:
                 cmd += ["-filter_complex", self._band_graph(vf, band_input, h264), "-sws_flags", self._SWS_FLAGS]
             elif vf:
                 cmd += ["-filter:v:0", vf, "-sws_flags", self._SWS_FLAGS]
@@ -14362,6 +15118,14 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
                 cmd += ["-c:a", "copy"]
             else:
                 afilters = self._audio_filters(window)
+                if intro:
+                    # Silence for the lead-in: the sound starts when the film does. Pure silence is stored as
+                    # 6-byte empty AAC frames, and VLC then can't start the picture ("buffer deadlock prevented":
+                    # it showed nothing for 10 s, then garbled blocks; 25 Nov 2026). So the silence is dithered,
+                    # as when saving to 16 bits (a whisper of noise, about -96 dB: far below hearing), and the
+                    # encoder keeps ordinary frames. Tested: VLC plays it from the first frame.
+                    afilters += [f"adelay={round(intro * 1000)}:all=1",
+                                 "aresample=osf=s16:dither_method=triangular", "aresample=osf=fltp"]
                 if afilters:
                     cmd += ["-af", ",".join(afilters)]
                 if self._ed["audio"] == "Adjust" and self._ed["channels"] != "Original Layout":
@@ -14373,10 +15137,10 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
                     cmd += ["-c:a", "aac"]
                     for i, (_channels, rate) in enumerate(self._aac_rates()):
                         cmd += [f"-b:a:{i}", f"{rate}k"]
-        subs = [i for i in self._kept_subtitles() if i not in drop_subtitles]
         if subs:
             for n, i in enumerate(subs):
-                cmd += ["-map", f"{len(added) + 1 + pulled.index(i)}:s:0" if i in pulled else f"0:s:{i}",
+                cmd += ["-map", f"{len(added) + 1 + pulled.index(i)}:s:0" if i in pulled
+                        else f"{film_late_input}:s:{i}" if film_late_input is not None else f"0:s:{i}",
                         f"-c:s:{n}", "copy" if i in pulled else self._film_subtitle_codec(i, ext)]
                 if i in pulled:  # a pulled-out file has no tags: the track's own are put back
                     track = self._vid["subtitles"][i]
@@ -14459,6 +15223,11 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         lines = []
         if self._band_on():
             lines.append(f"  Subtitle Band: {self._band_height()} lines under the picture")
+        if self._intro_on():
+            lead = self._intro_seconds()
+            lines.append(f"  Scrolling Intro: {lead:.0f} s before the film, the text rolling up over "
+                         + ("a dimmed picture" if self._intro_bg_image(*self._output_size()) is not None else "black")
+                         + f" (the film, its sound and subtitles start {lead:.0f} s later; chapter marks are left out)")
         if self._crop_changed():
             lines.append(f"  Crop: {w}x{h} at {x},{y} ({'Stretch Mode' if e['fill_frame'] else 'Crop Mode'})")
         lines.append(f"  Frame Size: {sw}x{sh} -> {fw}x{fh}"
@@ -14559,6 +15328,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
                 ]
             elif audio == "copy":
                 lines.append("  Sound: kept as it was (copied)")
+            elif self._intro_on():
+                lines.append(f"  Sound: kept, starting after the Scrolling Intro (converted to {self._aac_words()})")
             elif e["fade_in"] or e["fade_out"]:
                 lines.append(f"  Sound: kept, faded with the picture (converted to {self._aac_words()})")
             else:
@@ -15010,7 +15781,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             return os.path.join(tmp, f"ffmpeg_video_editor_estimate_{os.getpid()}_{name}{ext}")
 
         def sample(at, name, **overrides):
-            return self._sample_cmd(self._build_command(temp(name), added_subs=False, **overrides), at, length, temp(name))
+            return self._sample_cmd(self._build_command(temp(name), added_subs=False, with_intro=False, **overrides), at, length, temp(name))
 
         plan = {"ext": ext, "kept": kept, "length": length, "positions": positions, "vmap": self._vmap(),
                 "path": self._vid["path"],
@@ -15021,7 +15792,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         plan["mid"] = f"save{len(positions) // 2 + 1}"
         # The same save cut to half a second: nearly all start-up (opening
         # the file, setting up the filters and encoder), see _estimate_analysis.
-        plan["startup"] = (self._sample_cmd(self._build_command(temp("startup"), added_subs=False), middle, 0.5, temp("startup")),
+        plan["startup"] = (self._sample_cmd(self._build_command(temp("startup"), added_subs=False, with_intro=False), middle, 0.5, temp("startup")),
                            temp("startup"))
         if plan["copying"]:
             return plan
@@ -15722,7 +16493,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         cmd = self._build_command(out, drop_subtitles=drop_subtitles)
         # Everything about the settings is taken now, before the save starts,
         # so the report describes what was saved even if things change meanwhile.
-        run = {"input": input_path, "out": out, "cmd": cmd, "kept_seconds": end - start,
+        run = {"input": input_path, "out": out, "cmd": cmd, "kept_seconds": end - start + self._intro_seconds(),
                "changes": self._report_lines(out, drop_subtitles), "parameters": self._parameters_data(exported_ed),
                "input_facts": self._media_facts(input_path), "estimate": self._matching_estimate(ext),
                "in_front": []}
@@ -15828,7 +16599,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
 
     HELP_FILE = "Little Freddy Help.html"
     _HELP_SECTIONS = {"Crop": "crop", "Resize": "resize",
-                      "Effects": "effects", "Subtitles": "subtitles"}
+                      "Effects": "effects", "Subtitles": "subtitles", "Intro": "intro"}
 
     def _help_path(self):
         here = self._app_dir

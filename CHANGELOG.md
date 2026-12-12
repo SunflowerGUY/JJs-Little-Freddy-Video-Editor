@@ -2,7 +2,7 @@
 
 Every version, newest first. The front page is [README.md](README.md).
 
-**v4.0, changes since release**
+**v4.1** — 12 December 2026
 
 - **Mono choices in Channels, 12 December** (Adrian, for On the Riviera, whose right channel is completely silent): **Mono (from Left Channel)**, **Mono (from Right Channel)** and **Mono (Left + Right Mixed)**. The sound is two identical channels, so it comes out of both speakers; it is re-encoded like a Stereo Downmix. The Audio Inspector, preview, favourites, saved parameters and Batch Save all carry the choice.
 - **Silent channel in the suggestion, 12 December** (Adrian): for a stereo track the Audio Inspector listens to eight 15-second stretches through the film; if one side is silent (30 dB or more below the other), the suggestion says LEFT or RIGHT CHANNEL SILENT in amber and includes Mono from the other side. Until that's put right, a boxed warning over the graph (in the style of "Please Wait - Analysing Audio") says the track is stereo but one channel is silent.

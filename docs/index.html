@@ -14,7 +14,7 @@
 
 <!-- The help for Little Freddy Video Editor (5 Nov 2026). Edit this file, then run make_help.py:
      it puts the pictures inside and writes "Little Freddy Help.html" beside the app.
-     4.0 is filled in from the newest script. -->
+     4.1 is filled in from the newest script. -->
 <style>
 :root {
   --bg: #0b1020; --card: #151c33; --card2: #1b2445; --inset: #0f1529; --border: #2a3458;
@@ -94,7 +94,7 @@ nav a.dl:hover { text-decoration: none; filter: brightness(1.1); }
 
 <nav>
   <div class="brand">Little Freddy Video Editor</div>
-  <div class="ver">Help for version 4.0</div>
+  <div class="ver">Help for version 4.1</div>
   <a class="dl" href="https://github.com/SunflowerGUY/JJs-Little-Freddy-Video-Editor/releases/latest">Download</a>
   <input id="search" type="search" placeholder="Search the help..." autocomplete="off">
   <div class="found" id="found"></div>
@@ -591,7 +591,7 @@ while it measures again after a change: seconds for most changes, two or three m
   <tr><td><b>2 Target loudness</b></td><td>How loud the finished sound is. <b>Original level</b> leaves it. <b>-20 LUFS</b> is a good middle ground, excellent for older film dialogue. Also -14, -16, -23 and -27 LUFS.</td></tr>
   <tr><td><b>3 Starting point</b></td><td>The broad levelling. <b>None</b>; <b>Dynamic Normaliser</b> (evens out quiet and loud passages as it goes); or <b>Loudness Compression</b> (brings the whole soundtrack to the target).</td></tr>
   <tr><td><b>4 Compressor</b></td><td>Turns the loud moments down by a curve you set. <b>Off</b>, or a preset: <b>Gentle film</b>, <b>Dialogue lift</b>, <b>Speech</b>, <b>Night</b>. Moving a control makes it Custom.</td></tr>
-  <tr><td><b>Channels</b></td><td><b>Original Layout</b>, or <b>Stereo Downmix (Clear Dialogue)</b>: surround sound flattened to clean stereo, with the dialogue in both speakers. Suggested for 5.1 films played on a TV.</td></tr>
+  <tr><td><b>Channels</b></td><td><b>Original Layout</b>, or <b>Stereo Downmix (Clear Dialogue)</b>: surround sound flattened to clean stereo, with the dialogue in both speakers. Suggested for 5.1 films played on a TV. <b>Mono</b> (from the Left Channel, the Right Channel, or both mixed) plays the same sound from both speakers: for a film with one silent side, pick the side that has the sound. The Audio Inspector spots a silent side, warns in a box over the graph, and <b>Use the suggestion</b> sets the right one.</td></tr>
   <tr><td><b>Output codec</b></td><td><b>AAC</b>: compact, for Plex and Jellyfin. <b>PCM</b>: uncompressed, for video-editing programs that play the picture but not compressed sound (use MKV or MOV with it).</td></tr>
   <tr><td><b>Level trim</b></td><td>A little up or down after the target.</td></tr>
 </table>
@@ -812,7 +812,7 @@ there after a crash. It's best to save the report soon after the problem happens
 <!-- ============================================================== -->
 <section id="about" data-title="About">
 <h2>About</h2>
-<p><b>Little Freddy Video Editor</b> 4.0, by JELLY-JAZZ SOFTWARE. Free, and brought to you by JELLY JAZZ.</p>
+<p><b>Little Freddy Video Editor</b> 4.1, by JELLY-JAZZ SOFTWARE. Free, and brought to you by JELLY JAZZ.</p>
 <p>If he's useful to you, you can buy us a coffee: <b>Help &gt; About</b> has the link (paypal.me/jellyjazzsoftware). Entirely optional.</p>
 <p>Built with Python, CustomTkinter, Pillow and FFmpeg.</p>
 </section>
