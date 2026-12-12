@@ -3777,6 +3777,9 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         "A 5.1 film kept as 5.1 is mixed down to stereo by the TV, and then plays about 3 dB under the "
         "target and less evenly. So for a film with more than two channels the suggestion adds Stereo "
         "Downmix, which mixes it down before the loudness is set.\n\n"
+        "A stereo film with one side silent all through (LEFT or RIGHT CHANNEL SILENT, in amber) is "
+        "suggested Mono from the side that has the sound, so both speakers play it. A warning box over "
+        "the graph says so until it's put right.\n\n"
         "Click the graph to move the preview to that point.")
 
     # Adrian's own words (26 Nov 2026).
@@ -4417,6 +4420,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         "SAVING\n"
         "- Channels: Stereo Downmix flattens surround sound to a clean 2.0, pinning dialogue to the "
         "front speakers.\n"
+        "  Mono plays the same sound from both speakers: from the Left channel, the Right channel, or "
+        "both mixed. For a film with one silent side, pick the side that has the sound.\n"
         "- Output Codec: AAC (compact, for Plex / Jellyfin) or PCM (uncompressed, for video-editing "
         "programs that play the picture but not compressed sound; use MKV or MOV with it).\n\n"
         "New videos are named after the original plus [LF] (e.g. \"Holiday [LF].mkv\"), or [LF+] when "
@@ -4555,6 +4560,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         self._scope_job = None
         self._insp = None           # the Audio Inspector's parts (in the Audio Workspace)
         self._insp_cache = {}       # measurements by what was measured (see _inspector_state)
+        self._silent_cache = {}     # (path, track) -> "left" / "right" / None (see _silent_side)
         self._insp_run = None       # the measurement running now: {"key", "cancel", "proc"}
         self._insp_job = None       # a measurement waiting to start
         self._insp_draw_job = None
@@ -5530,7 +5536,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
                                               command=lambda v, k=key: self._set_choice(k, v))
             self._ui[key].pack(anchor="w")
 
-        menu("Channels", "channels", ("Original Layout", "Stereo Downmix (Clear Dialogue)"), 228)
+        menu("Channels", "channels", self._CHANNEL_CHOICES, 228)
         menu("Output Codec", "audio_codec", ("PCM (Editing)", "AAC (Server Storage)"), 168)
         CTkToolTip(self._ui["audio_codec"], "AAC: compact, compressed sound, recommended for Plex / Jellyfin "
                                             "servers. PCM: large, uncompressed files, for video-editing "
@@ -6077,7 +6083,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         use = ctk.CTkButton(under, text="Use the suggestion", width=150, height=26, font=ctk.CTkFont(size=12),
                             command=self._use_suggestion)
         CTkToolTip(use, "Set the Compressor (and, if it's at Original level, the Target loudness) as the "
-                        "Sound range line suggests")
+                        "Sound range line suggests, and Mono if one side is silent")
         canvas.bind("<Button-1>", self._inspector_click)
         canvas.bind("<B1-Motion>", self._inspector_click)
         CTkToolTip(canvas, "How loud the sound is all through the film (LUFS, the loudness you hear). "
@@ -6804,7 +6810,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
                 c.create_line(*outline, fill=self._INSP_AFTER, width=2)
             note = label
             if name == "centre" and state["downmix"]:
-                note += ": before only (Stereo Downmix mixes it into both speakers)"
+                note += ": before only (the downmix mixes it into both speakers)"
             if note:
                 c.create_text(gutter + 6, top + 4, text=note, anchor="nw", fill=TEXT, font=(UI_FONT, 9, "bold"))
         # The time ruler.
@@ -6827,16 +6833,37 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         ins["last_time"] = None
         ins["lane_bottom"] = base
         self._inspector_move_playhead()
+        silent = None if state["removed"] else self._silent_side(state["index"], state["track"])
+        alerts = []  # said over the graph, one above the other
+        if silent:
+            # Until the sound comes out of both speakers (Adrian, 12 Dec 2026: the line under
+            # the graph alone was easy to miss).
+            fix = f"Mono (from {'Right' if silent == 'left' else 'Left'} Channel)"
+            if self._ed["channels"] not in (fix, "Mono (Left + Right Mixed)"):
+                alert = "Warning, the audio tracks are configured as stereo,\nbut one of the channels is silent."  # Adrian's words
+                if self._insp_run is None and self._insp_job is None:  # the button is there once measured
+                    alert += "\nUse the suggestion to fix it."
+                alerts.append(alert)
         if self._insp_run is not None or self._insp_job is not None:
             # Measuring, or about to: say so over the graph (Adrian, 28 Oct 2026). The
             # status line under it gives the details (what, how far, how long).
-            msg = c.create_text(width / 2, base / 2, text="Please Wait - Analysing Audio",
-                                fill=AMBER, font=(UI_FONT, 15, "bold"))
+            alerts.append("Please Wait - Analysing Audio")
+        pad_x, pad_y, between = round(18 * self._px), round(10 * self._px), round(8 * self._px)
+        boxes = []
+        for text in alerts:
+            msg = c.create_text(width / 2, 0, text=text, fill=AMBER, font=(UI_FONT, 15, "bold"),
+                                justify="center", anchor="n")
             x0, y0, x1, y1 = c.bbox(msg)
-            pad_x, pad_y = round(18 * self._px), round(10 * self._px)
             box = c.create_rectangle(x0 - pad_x, y0 - pad_y, x1 + pad_x, y1 + pad_y,
                                      fill=CARD_2, outline=AMBER, width=1)
             c.tag_lower(box, msg)
+            boxes.append((msg, box, y1 - y0 + 2 * pad_y))
+        y = (base - sum(h for _m, _b, h in boxes) - between * max(0, len(boxes) - 1)) / 2
+        for msg, box, height in boxes:  # the whole stack in the middle of the graph
+            move = y - c.bbox(box)[1]
+            c.move(msg, 0, move)
+            c.move(box, 0, move)
+            y += height + between
 
         # In words.
         lines = []
@@ -6867,7 +6894,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         room = self._inspector_room(save, state, level)
         if room:
             lines.append(room)
-        advice, suggestion = ("", None) if state["removed"] else self._loudness_advice(orig, save)
+        advice, suggestion = ("", None) if state["removed"] else self._loudness_advice(orig, save, silent)
         if advice:
             lines.append(advice)
         ins["suggestion"] = suggestion
@@ -6885,7 +6912,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             ins["use"].pack_forget()
         # The text wraps in the room left beside the button (CTk sizes are unscaled: hence / _px).
         room = (ins["width"] - (round(170 * self._px) if offer else 0)) / self._px
-        ins["summary"].configure(text="\n".join(lines), text_color=AMBER if clipped else TEXT,
+        ins["summary"].configure(text="\n".join(lines), text_color=AMBER if clipped or (silent and offer) else TEXT,
                                  wraplength=max(200, room))
         if self._insp_run is None:
             pending = [k for k in self._inspector_keys(state) if not self._inspector_known(k)]
@@ -6970,7 +6997,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
     _BALANCED_RANGE = 10
     _WIDE_RANGE = 18
 
-    def _loudness_advice(self, orig, after_lanes=None):
+    def _loudness_advice(self, orig, after_lanes=None, silent=None):
         """("Sound range before N LU, sound range after about M LU. ... Suggested: ...",
         {settings}) from the original's loudness range, or ("", None) if it
         can't be told. `after_lanes`: the "after" lanes, whose range is given too, so
@@ -6987,10 +7014,17 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         -27.6 LUFS with Gentle film alone needed +13 dB and sounded harsh). A
         balanced film isn't given Loudness Compression (it would squeeze it
         again): a plain boost to -23 LUFS instead, the TV's volume doing the rest.
-        The Use the suggestion button sets it."""
+        The Use the suggestion button sets it.
+        `silent`: the side of a stereo track with no sound ("left" or "right"),
+        which adds Mono from the other side."""
+        mono = None
+        if silent:
+            mono = f"Mono (from {'Right' if silent == 'left' else 'Left'} Channel)"
         main = (orig or {}).get("main") or {}
         spread = self._loudness_range(main) if main.get("bins") else None
         if spread is None:
+            if mono and orig:
+                return f"{silent.upper()} CHANNEL SILENT. Suggested: {mono}.", {"channels": mono}
             return "", None
         spread = round(spread)  # judged on the number shown
         if spread > self._WIDE_RANGE:
@@ -7005,6 +7039,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             suggestion["loudness_target"] = "-20 LUFS  (Custom Accentuation)"
             target = -20.0
         level = main.get("integrated")
+        if level is not None and mono:
+            level += 3.0  # the same sound from two speakers measures 3 dB louder than from one
         if level is not None and self._ed["loudness_mode"] == "Off":
             # The makeup this preset would need, from its curve at the film's average (plus
             # _COMP_INSTANT_DB with a Compressor, which reacts to the instant level).
@@ -7012,7 +7048,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             if preset in self._COMP_PRESETS:
                 after = self._comp_curve(level, self._COMP_PRESETS[preset]) - self._COMP_INSTANT_DB
             if target - after > self._MAKEUP_TIP_DB:
-                kind += f", but quiet ({level:.1f} LUFS)" if level < -25 else f", at {level:.1f} LUFS"
+                shown = main["integrated"]  # as the Loudness line above gives it, without the Mono 3 dB
+                kind += f", but quiet ({shown:.1f} LUFS)" if level < -25 else f", at {shown:.1f} LUFS"
                 if preset in self._COMP_PRESETS:
                     suggestion["loudness_mode"] = "Loudness Compression"
                 elif target >= -23:
@@ -7038,20 +7075,76 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         if "loudness_target" in suggestion:
             words += ", target " + suggestion["loudness_target"].split("  ")[0]
         surround = self._surround_channels()
-        if surround and not self._ed["channels"].startswith("Stereo"):
+        if surround and self._ed["channels"] == "Original Layout":
             # Kept as 5.1, a stereo TV mixes it down itself: on Mrs Harris and The Ghost
             # and Mrs Muir that played 3-3.5 dB under the target, with a range of 14-15 LU
             # against 11-12 LU downmixed here first (Adrian has no 5.1 system: 26 Oct 2026).
             suggestion["channels"] = self._STEREO_DOWNMIX
             kind += f". {surround} channels: a stereo TV would play it about 3 dB quieter, so downmix it here"
             words = f"Stereo Downmix, {words}"
+        if mono:
+            suggestion["channels"] = mono
+            words = f"{mono}, {words}"
         main_after = (after_lanes or {}).get("main")
         squeezed = self._loudness_range(main_after) if main_after else None
         head = f"Sound range {spread} LU" if squeezed is None else (
             f"Sound range before {spread} LU, sound range after about {squeezed:.0f} LU")
+        if mono:
+            head = f"{silent.upper()} CHANNEL SILENT. {head}"
         return f"{head}. The original is {kind}. Suggested: {words}.", suggestion
 
-    _STEREO_DOWNMIX = "Stereo Downmix (Clear Dialogue)"
+    _SILENT_GAP = 30  # dB: no real stereo film has one side this much quieter than the other all through
+
+    def _silent_side(self, index, track):
+        """"left" or "right" if that channel of a stereo track is silent, else None
+        (also None while still looking: it redraws the Inspector when it finds one)."""
+        if track.get("channels") != 2:
+            return None
+        path, length = self._vid["path"], self._vid["duration"]
+        key = (path, index)
+        if key not in self._silent_cache:
+            self._silent_cache[key] = None
+            ffmpeg = self._ffmpeg_path
+
+            def worker():
+                found = self._find_silent_side(ffmpeg, path, index, length)
+
+                def done():
+                    self._silent_cache[key] = found
+                    if found:
+                        self._inspector_redraw_soon()
+                self._run_on_main(done)
+            threading.Thread(target=worker, daemon=True).start()
+        return self._silent_cache[key]
+
+    @classmethod
+    def _find_silent_side(cls, ffmpeg, path, index, length):
+        """Listens to eight 15-second stretches spread through the film (a few
+        seconds' work) and compares the two channels."""
+        power, count = [0.0, 0.0], 0
+        for n in range(8):
+            start = max(0.0, length * (n + 0.5) / 8 - 7.5)
+            try:
+                said = subprocess.run(
+                    [ffmpeg, "-hide_banner", "-nostats", "-ss", f"{start:.2f}", "-t", "15", "-i", path,
+                     "-map", f"0:a:{index}", "-vn", "-sn", "-dn",
+                     "-af", "astats=measure_perchannel=RMS_level:measure_overall=none", "-f", "null", "-"],
+                    capture_output=True, text=True, errors="replace", timeout=60,
+                    **SUBPROCESS_WINDOW_KWARGS).stderr
+                levels = [float(line.rsplit(":", 1)[1]) for line in said.splitlines() if "RMS level dB" in line]
+            except (OSError, ValueError, subprocess.SubprocessError):
+                continue
+            if len(levels) == 2:
+                count += 1
+                for side, db in enumerate(levels):
+                    power[side] += 10 ** (db / 10)  # -inf (pure silence) adds nothing
+        if not count:
+            return None
+        left, right = (10 * math.log10(p / count) if p > 0 else -200.0 for p in power)
+        quiet, loud = min(left, right), max(left, right)
+        if loud < -50 or quiet > -55 or loud - quiet < cls._SILENT_GAP:
+            return None
+        return "left" if left < right else "right"
 
     def _surround_channels(self):
         """The most channels among the tracks going into the save, if more than
@@ -7067,11 +7160,12 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         for key in ("loudness_target", "loudness_mode", "channels"):
             if key in suggestion:
                 self._ed[key] = suggestion[key]
-        preset = suggestion["comp_preset"]
+        preset = suggestion.get("comp_preset")  # none if only the silent channel could be judged
         if preset in self._COMP_PRESETS:
             for key, value in self._COMP_PRESETS[preset].items():
                 self._ed[key] = value
-        self._ed["comp_preset"] = preset
+        if preset:
+            self._ed["comp_preset"] = preset
         if self._ed["audio"] == "Remove":
             self._ed["audio"] = "Keep"
         self._sync_widgets()
@@ -9337,6 +9431,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         steps = []
         if e["channels"].startswith("Stereo"):
             steps.append("Stereo downmix")
+        elif e["channels"] in self._MONO_PANS:
+            steps.append(e["channels"])
         if e["loudness_mode"] != "Off":
             steps.append(e["loudness_mode"] + (f" {self._loudnorm_target():g} LUFS"
                                                if e["loudness_mode"] == "Loudness Compression" else ""))
@@ -11268,6 +11364,14 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
     # "PCM (Resolve/Editing)" was renamed "PCM (Editing)" on 15 Nov 2026, with no program named.
     _OLD_CHOICE_NAMES = {"PCM (Resolve/Editing)": "PCM (Editing)"}
 
+    # The Channels choices. Mono is two identical channels, so it comes out of both speakers at the
+    # same level as any other film (for films with one side silent: On the Riviera, 12 Dec 2026).
+    _STEREO_DOWNMIX = "Stereo Downmix (Clear Dialogue)"
+    _MONO_PANS = {"Mono (from Left Channel)": "pan=stereo|c0=c0|c1=c0",
+                  "Mono (from Right Channel)": "pan=stereo|c0=c1|c1=c1",
+                  "Mono (Left + Right Mixed)": "pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1"}
+    _CHANNEL_CHOICES = ("Original Layout", _STEREO_DOWNMIX) + tuple(_MONO_PANS)
+
     _PARAM_CHOICES = {
         "aspect": _ASPECTS, "resize": _RESIZE_CHOICES, "rotate": tuple(_ROTATIONS.values()),
         "audio": ("Keep", "Adjust", "Remove"),
@@ -11275,7 +11379,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         "loudness_target": _LOUDNESS_OPTIONS,
         "comp_preset": (_COMP_OFF,) + tuple(_COMP_PRESETS) + (_COMP_CUSTOM,),
         "comp_detection": ("RMS", "Peak"),
-        "channels": ("Original Layout", "Stereo Downmix (Clear Dialogue)"),
+        "channels": _CHANNEL_CHOICES,
         "audio_codec": ("PCM (Editing)", "AAC (Server Storage)"),
     }
 
@@ -13057,6 +13161,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
                 bits.append(f"Compressor ({ed['comp_preset']})")
             if str(ed.get("channels", "")).startswith("Stereo"):
                 bits.append("Stereo Downmix")
+            elif ed.get("channels") in self._MONO_PANS:
+                bits.append(ed["channels"])
             if ed.get("volume"):
                 bits.append(f"level trim {ed['volume']:+d} dB")
         elif fav.get("audio"):
@@ -13530,6 +13636,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
                 words.append("compressed")
             if e["channels"].startswith("Stereo"):
                 words.append("stereo downmix")
+            elif e["channels"] in self._MONO_PANS:
+                words.append(e["channels"].replace("Mono", "mono"))
         if self._added_subtitles():
             words.append("subs")
         return words
@@ -14584,8 +14692,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
 
     def _aac_rates(self):
         """[(channels, kb/s)] for each sound track going into the new file, in
-        order: the channels it will have (2 with Stereo Downmix)."""
-        stereo = self._ed["audio"] == "Adjust" and self._ed["channels"].startswith("Stereo")
+        order: the channels it will have (2 with Stereo Downmix or Mono)."""
+        stereo = self._ed["audio"] == "Adjust" and self._ed["channels"] != "Original Layout"
         rates = []
         for track in self._chosen_audio():
             channels = 2 if stereo else track.get("channels")
@@ -14615,10 +14723,12 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         e = self._ed
         filters = []
         if e["audio"] == "Adjust":
-            if e["channels"].startswith("Stereo"):
+            if e["channels"] != "Original Layout":
                 # Downmix FIRST, so the loudness target applies to the stereo that's
                 # heard (downmixing afterwards would leave it several dB quieter).
                 filters.append("aformat=channel_layouts=stereo")
+                if e["channels"] in self._MONO_PANS:
+                    filters.append(self._MONO_PANS[e["channels"]])
             if e["loudness_mode"] == "Dynamic Normaliser":
                 filters.append("dynaudnorm")
             elif e["loudness_mode"] == "Loudness Compression":
@@ -14655,7 +14765,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         return (e["loudness_target"] != self._LOUDNESS_ORIGINAL or e["loudness_mode"] != "Off"
                 or e["comp_preset"] != self._COMP_OFF or e["volume"] != 0
                 or (not e["comp_auto"] and e["comp_makeup"] != 0)
-                or e["channels"].startswith("Stereo") or e["audio_codec"].startswith("PCM"))
+                or e["channels"] != "Original Layout" or e["audio_codec"].startswith("PCM"))
 
     def _settle_sound(self, ed=None):
         """Sound On is Keep when nothing changes it (so it's copied untouched, as
@@ -15018,7 +15128,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
                                  "aresample=osf=s16:dither_method=triangular", "aresample=osf=fltp"]
                 if afilters:
                     cmd += ["-af", ",".join(afilters)]
-                if self._ed["audio"] == "Adjust" and self._ed["channels"].startswith("Stereo"):
+                if self._ed["audio"] == "Adjust" and self._ed["channels"] != "Original Layout":
                     cmd += ["-ac", "2"]
                 if audio == "pcm":
                     cmd += ["-c:a", "pcm_s16le"]

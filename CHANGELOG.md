@@ -2,6 +2,11 @@
 
 Every version, newest first. The front page is [README.md](README.md).
 
+**v4.0, changes since release**
+
+- **Mono choices in Channels, 12 December** (Adrian, for On the Riviera, whose right channel is completely silent): **Mono (from Left Channel)**, **Mono (from Right Channel)** and **Mono (Left + Right Mixed)**. The sound is two identical channels, so it comes out of both speakers; it is re-encoded like a Stereo Downmix. The Audio Inspector, preview, favourites, saved parameters and Batch Save all carry the choice.
+- **Silent channel in the suggestion, 12 December** (Adrian): for a stereo track the Audio Inspector listens to eight 15-second stretches through the film; if one side is silent (30 dB or more below the other), the suggestion says LEFT or RIGHT CHANNEL SILENT in amber and includes Mono from the other side. Until that's put right, a boxed warning over the graph (in the style of "Please Wait - Analysing Audio") says the track is stereo but one channel is silent.
+
 **v4.0** — 11 December 2026
 
 The same program as 3.5, renamed 4.0 for its publication on GitHub (Little Freddy was written before the numbering system of the other JJ apps, so it carries on upward instead of starting at 1.0). The Linux copy is renamed to match, `LITTLE FREDDY_v4-0-L.py`. Everything in 3.5 is in 4.0, including the fix that bundles the Projects window's Drag & Drop picture and the pointing hand into the EXE.
