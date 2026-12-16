@@ -9944,13 +9944,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         found = self._subtitle_adverts(path)
         if found:
             captions, adverts = found
-            title = "Add Subtitle File"
-            self._center_next_messagebox(title)
-            if not messagebox.askyesno(
-                    title, f"{os.path.basename(path)} holds {captions} caption{'s' if captions != 1 else ''}, "
-                           f"and {'all of them are' if adverts == captions else f'{adverts} of them are'} "
-                           "adverts for a download site, not the film's dialogue.\n\n"
-                           "Add it anyway?", icon="warning", default="no", parent=self):
+            if not self._ask_add_adverts(os.path.basename(path), captions, adverts):
                 return
         language, title = self._guess_subtitle_language(path)
         self._ed["subtitle_files"] = self._ed["subtitle_files"] + [
@@ -9967,13 +9961,15 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
 
     @classmethod
     def _subtitle_adverts(cls, path):
-        """(captions, adverts) for a subtitle file that is mostly adverts rather than
-        dialogue: no more than 20 captions, at least half of them adverts. Else None.
+        """(captions, adverts) for a subtitle file with adverts in it, else None.
+        A file of no more than 20 captions, at least half of them adverts, is mostly
+        adverts. Any other counts only those among its first and last 5 captions, where
+        download sites put them, so a web address spoken mid-film isn't flagged.
         Holiday (1938)'s YTS file held 4 captions, all adverts, and went in as the
         default English track (Adrian, 12 Nov 2026)."""
         try:
             with open(path, "rb") as fh:
-                raw = fh.read(200_000)
+                raw = fh.read(2_000_000)
         except OSError:
             return None
         text = raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8", errors="replace")
@@ -9984,10 +9980,117 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             captions = [block.split("-->", 1)[1].split("\n", 1)[-1]
                         for block in re.split(r"\n\s*\n", text) if "-->" in block]
             captions = [c for c in captions if c.strip()]
-        if not captions or len(captions) > 20:
-            return None
-        adverts = sum(1 for c in captions if cls._ADVERT_CAPTION.search(c))
-        return (len(captions), adverts) if adverts * 2 >= len(captions) else None
+        def count(some):
+            return sum(1 for c in some if cls._ADVERT_CAPTION.search(c))
+
+        total = len(captions)
+        if total <= 20 and count(captions) * 2 >= total:
+            adverts = count(captions)
+        else:
+            adverts = count(captions if total <= 10 else captions[:5] + captions[-5:])
+        return (total, adverts) if adverts else None
+
+    def _ask_add_adverts(self, name, captions, adverts):
+        """The message for a subtitle file with adverts in it (Adrian, 17 Dec 2026): an
+        amber warning if there's little or no dialogue, a calmer blue note for a full
+        film's captions with a few adverts. True to add it."""
+        mostly = captions <= 20 and adverts * 2 >= captions
+        nothing = adverts == captions
+        edge = AMBER if mostly else BLUE
+        answer = {"add": False}
+        box = ctk.CTkToplevel(self)
+        box.withdraw()
+        box.title("Add Subtitle File")
+        box.resizable(False, False)
+        card = ctk.CTkFrame(box, fg_color=CARD, border_width=2, border_color=edge, corner_radius=14)
+        card.pack(fill="both", expand=True, padx=14, pady=14)
+        inner = Row(card, fg_color="transparent")
+        inner.pack(fill="both", expand=True, padx=24, pady=20)
+
+        head = Row(inner, fg_color="transparent")
+        head.pack(fill="x")
+        px = ctk.ScalingTracker.get_widget_scaling(self) or 1.0
+        sign = tk.Canvas(head, width=round(68 * px), height=round(60 * px), bg=CARD, bd=0, highlightthickness=0)
+        if mostly:  # a warning triangle
+            sign.create_polygon([v * px for v in (34, 5, 64, 55, 4, 55)], fill=AMBER, outline=AMBER,
+                                width=8 * px, joinstyle="round")
+            sign.create_line(34 * px, 22 * px, 34 * px, 39 * px, fill=BG, width=7 * px, capstyle="round")
+            sign.create_oval(30 * px, 45 * px, 38 * px, 53 * px, fill=BG, outline=BG)
+        else:  # an "i" in a circle
+            sign.create_oval(6 * px, 2 * px, 62 * px, 58 * px, fill=BLUE, outline=BLUE)
+            sign.create_oval(30 * px, 12 * px, 38 * px, 20 * px, fill=BG, outline=BG)
+            sign.create_line(34 * px, 28 * px, 34 * px, 46 * px, fill=BG, width=7 * px, capstyle="round")
+        sign.pack(side="left", padx=(0, 18))
+        words = Row(head, fg_color="transparent")
+        words.pack(side="left", fill="x", expand=True)
+        heading = ("No film dialogue in this file" if nothing else
+                   "Very little film dialogue" if mostly else "This file includes some adverts")
+        LightLabel(words, text=heading, font=ctk.CTkFont(size=24, weight="bold"),
+                   text_color=AMBER if mostly else TEXT, anchor="w").pack(fill="x")
+        LightLabel(words, text=name, font=ctk.CTkFont(size=12), text_color=MUTED, anchor="w",
+                   justify="left", wraplength=420).pack(fill="x")
+
+        count = f"{captions} caption{'s' if captions != 1 else ''}"
+        which = "all of them are" if nothing else f"{adverts} of them are"
+        if mostly:
+            words_text = (f"This file holds {count}, and {which} adverts for a download site, "
+                          "not the film's dialogue.")
+        else:
+            words_text = (f"The film's dialogue is here, but {adverts} caption{'s' if adverts != 1 else ''} "
+                          f"near the start or end {'are adverts' if adverts != 1 else 'is an advert'} "
+                          "for a download site.")
+        LightLabel(inner, text=words_text,
+                   font=ctk.CTkFont(size=15), anchor="w", justify="left", wraplength=500).pack(fill="x", pady=(18, 14))
+        tip = ctk.CTkFrame(inner, fg_color=SELECTED, border_width=1, border_color=BLUE, corner_radius=10)
+        tip.pack(fill="x")
+        advice = ("JJ's Subtitle Toolbox can make real subtitles from the film's sound." if nothing else
+                  "JJ's Subtitle Toolbox can remove the adverts very easily.")
+        LightLabel(tip, text=advice,
+                   font=ctk.CTkFont(size=15, weight="bold"), anchor="w", justify="left",
+                   wraplength=470).pack(fill="x", padx=16, pady=12)
+
+        def pick(add):
+            answer["add"] = add
+            box.destroy()
+
+        buttons = Row(inner, fg_color="transparent")
+        buttons.pack(fill="x", pady=(20, 0))
+        # The highlighted button, also Enter's: Cancel for a file of adverts, Add for a film's captions.
+        choices = [("Cancel", False), ("Add to Film", True)]
+        if not mostly:
+            choices.reverse()
+        main = ctk.CTkButton(buttons, text=choices[0][0], width=170, height=40,
+                             font=ctk.CTkFont(size=15, weight="bold"), command=lambda: pick(choices[0][1]))
+        main.pack(side="right")
+        ctk.CTkButton(buttons, text=choices[1][0], width=130, height=40, fg_color=CARD_2, hover_color=HOVER,
+                      command=lambda: pick(choices[1][1])).pack(side="right", padx=(0, 10))
+        box.bind("<Escape>", lambda _e: pick(False))
+        box.bind("<Return>", lambda _e: pick(choices[0][1]))
+        box.protocol("WM_DELETE_WINDOW", lambda: pick(False))
+
+        box.update_idletasks()
+        x = self.winfo_rootx() + (self.winfo_width() - box.winfo_reqwidth()) // 2
+        y = self.winfo_rooty() + (self.winfo_height() - box.winfo_reqheight()) // 3
+        box.geometry(f"+{max(0, x)}+{max(0, y)}")
+        self._show_settled(box)
+
+        def take_focus(tries=0):
+            if not box.winfo_exists():
+                return
+            if not box.winfo_viewable() and tries < 100:
+                box.after(20, lambda: take_focus(tries + 1))
+                return
+            try:
+                box.grab_set()
+            except tk.TclError:
+                pass
+            self._bring_to_front(box)
+            main.focus_force()
+            box.bell()
+
+        take_focus()
+        self.wait_window(box)
+        return answer["add"]
 
     def _remove_subtitle_file(self, index):
         files = list(self._ed["subtitle_files"])
@@ -12596,10 +12699,10 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             var = tk.BooleanVar(value=False)
             var.trace_add("write", update_layout)
             name = project.get("name") or os.path.basename(project["film"])
+            status = LightLabel(top, text="", font=small, text_color=MUTED)
+            status.pack(side="right")  # before the name, so a long name can't push it off
             box = ctk.CTkCheckBox(top, text=name, variable=var, font=bold, checkbox_width=20, checkbox_height=20)
             box.pack(side="left")
-            status = LightLabel(top, text="", font=small, text_color=MUTED)
-            status.pack(side="right")
             # Under each name, the Save box's look (Adrian, 16 Nov 2026): a rounded frame with an
             # orange border, the orange bar in a dark track. The frame is there from the start, in a muted
             # orange; it goes full orange while its film is being saved, and green when saved.
@@ -12610,15 +12713,27 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             bar.pack(fill="x", padx=12, pady=8)
             row = {"project": project, "frame": frame, "var": var, "box": box, "status": status, "bar": bar,
                    "strip": strip, "kind": None}
+            row["tips"] = [CTkToolTip(w, "") for w in (frame, box, status, strip, bar)]
             state["rows"].append(row)
             show(row)
 
+        def folder_tip(row):
+            """Hover text on a saved film's row: the folder its new file is in."""
+            saved = row["project"].get("saved_to")
+            there = isinstance(saved, str) and os.path.isfile(saved)
+            words = "Saved in:  " + os.path.dirname(os.path.abspath(saved)) if there else ""
+            for tip in row["tips"]:
+                tip.text = words
+
         def show(row):
+            folder_tip(row)
             kind, words = self._batch_kind(row["project"])
             output = (row["project"].get("recipe") or {}).get("output")
             if kind == "ready" and isinstance(output, str) and os.path.exists(output):
                 words += "  •  output file exists"  # SAVE ALL will ask what to do about it
             before, row["kind"] = row["kind"], kind
+            if isinstance(output, str):  # the new file's name, not the film's (Adrian, 17 Dec 2026)
+                row["box"].configure(text=os.path.basename(output))
             row["status"].configure(text=words, text_color={"ready": GREEN, "saved": MUTED, "prepare": AMBER,
                                                            "blocked": DISABLED}[kind])
             usable = kind in ("ready", "saved")
@@ -12975,9 +13090,11 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
 
         def mark_saved(row, out):
             row["var"].set(False)  # a finished film unticks itself (Adrian, 18 Nov 2026)
+            row["box"].configure(text=os.path.basename(out))  # "Keep both" may have numbered it
             project = row["project"]
             stamp = time.strftime("%Y-%m-%d %H:%M:%S")
             project.update(saved_to=out, saved_at=stamp, saved_snapshot=self._plain_settings(project))
+            folder_tip(row)
             if self._project is not None and self._project.get("_id") == project["_id"]:
                 self._project.update(saved_to=out, saved_at=stamp, saved_snapshot=project["saved_snapshot"])
             try:
