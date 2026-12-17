@@ -257,8 +257,6 @@ Little Freddy is released under the **MIT License**: free to use, modify and dis
 
 **FFmpeg** is a separate program with its own licence. It is not part of Little Freddy's source. If a release includes `ffmpeg.exe` and `ffprobe.exe`, they are an unchanged [BtbN](https://github.com/BtbN/FFmpeg-Builds) Windows build (the release notes name its version). That build is configured with `--enable-gpl --enable-version3`, so **those two files are under the GNU GPL version 3**, not the MIT licence. Their source code is available from [ffmpeg.org](https://ffmpeg.org/download.html) and from BtbN. See [ffmpeg.org/legal.html](https://ffmpeg.org/legal.html).
 
-**Plugin host:** VST3 plugin support runs in a separate helper program, **Freddy Plugin Host**, built with [pedalboard](https://github.com/spotify/pedalboard) (GPLv3). Freddy itself holds no plugin code. If a release includes the helper, its licence is GPLv3.
-
 Windows may show a **SmartScreen** warning the first time you run the EXE, because it is new and not code-signed. Choose **More info**, then **Run anyway**.
 
 ---
