@@ -1,0 +1,16 @@
+{
+  "name": "Polished metal",
+  "kind": "materials",
+  "added": "2026-12-22",
+  "order": 30,
+  "family": "Polished metal",
+  "settings": {
+    "colour": [
+      255,
+      3,
+      3
+    ],
+    "brightness": 1.0,
+    "saturation": 1.0
+  }
+}

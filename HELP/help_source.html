@@ -558,8 +558,7 @@ below anything you can hear.</div>
 <h2>Audio Workspace</h2>
 <p class="lead">Everything to do with the sound, made for people who find dialogue hard to hear. <kbd>Ctrl</kbd>+<kbd>3</kbd>,
 or the <b>Audio Workspace</b> tab.</p>
-<figure><img src="images/audio.jpg" alt="The Audio Workspace"><figcaption>A 5.1 film with its suggestion used: Stereo Downmix,
-Loudness Compression to -20 LUFS, then the Dialogue lift Compressor.</figcaption></figure>
+<figure><img src="images/audio.jpg" alt="The Audio Workspace"><figcaption>The Audio Workspace with a film's suggestion used: -20 LUFS with Loudness Compression.</figcaption></figure>
 
 <h3 id="inspector">The Audio Inspector</h3>
 <p>The graph across the top shows the loudness all through the film:</p>
@@ -567,7 +566,7 @@ Loudness Compression to -20 LUFS, then the Dialogue lift Compressor.</figcaption
   <li><b>LUFS before</b>: the royal blue shape. <b>LUFS after</b>: the yellow line, worked out by FFmpeg with your settings, so it's what you'll get.</li>
   <li><b>Peaks</b> in steel blue behind, red marks where the sound would clip, and an amber line at the target.</li>
   <li>For 5.1 sound, the <b>centre (dialogue) channel</b> has its own lane.</li>
-  <li>Underneath, the loudness before and after in words, and a <b>suggestion</b> for this film. <b>Use the suggestion</b> sets it
+  <li>Underneath, the loudness before and after in words, and a <b>suggestion</b> for this film. Every suggestion includes <b>-20 LUFS</b> with <b>Loudness Compression</b>. <b>Use the suggestion</b> sets it
       (also in <b>Tools &gt; Use the Sound Suggestion</b>).</li>
   <li>Click or drag in the graph to move the preview there.</li>
 </ul>
@@ -578,7 +577,7 @@ while it measures again after a change: seconds for most changes, two or three m
 <table>
   <tr><th>Step</th><th>What it does</th></tr>
   <tr><td><b>1 Sound</b></td><td><b>On</b> or <b>Off</b>, and the track to keep (one, or all of them). When nothing below changes the sound, it's copied untouched: fast, with no loss.</td></tr>
-  <tr><td><b>2 Target loudness</b></td><td>How loud the finished sound is. <b>Original level</b> leaves it. <b>-20 LUFS</b> is a good middle ground, excellent for older film dialogue. Also -14, -16, -23 and -27 LUFS.</td></tr>
+  <tr><td><b>2 Target loudness</b></td><td>How loud the finished sound is. <b>Original level</b> leaves it. <b>-20 LUFS</b> is a good middle ground, excellent for older film dialogue. Picking it from the menu also sets the Starting point to <b>Loudness Compression</b>. Also -14, -16, -23 and -27 LUFS.</td></tr>
   <tr><td><b>3 Starting point</b></td><td>The broad levelling. <b>None</b>; <b>Dynamic Normaliser</b> (evens out quiet and loud passages as it goes); or <b>Loudness Compression</b> (brings the whole soundtrack to the target).</td></tr>
   <tr><td><b>4 Compressor</b></td><td>Turns the loud moments down by a curve you set. <b>Off</b>, or a preset: <b>Gentle film</b>, <b>Dialogue lift</b>, <b>Speech</b>, <b>Night</b>. Moving a control makes it Custom.</td></tr>
   <tr><td><b>Channels</b></td><td><b>Original Layout</b>, or <b>Stereo Downmix (Clear Dialogue)</b>: surround sound flattened to clean stereo, with the dialogue in both speakers. Suggested for 5.1 films played on a TV. <b>Mono</b> (from the Left Channel, the Right Channel, or both mixed) plays the same sound from both speakers: for a film with one silent side, pick the side that has the sound. The Audio Inspector spots a silent side, warns in a box over the graph, and <b>Use the suggestion</b> sets the right one.</td></tr>
@@ -587,14 +586,14 @@ while it measures again after a change: seconds for most changes, two or three m
 </table>
 <p>At the very end a <b>safety limiter</b> holds the peaks at -1 dB, so the target never clips.</p>
 
-<h3 id="compressor">Compressor controls</h3>
+<h3 id="compressor">The Compressor card</h3>
 <ul>
   <li><b>Threshold</b>: sound louder than this is turned down. <b>Ratio</b>: how much (2:1 halves what's above the threshold).</li>
   <li><b>Makeup</b>: brings the sound back up afterwards. With <b>Auto makeup</b> ticked, Freddy works it out to reach the target loudness.</li>
   <li><b>Advanced</b> has Knee, Attack, Release and Listen to (RMS, the average level, or Peak).</li>
   <li>The <b>curve graph</b> shows sound going in (across) and coming out (up). You can drag it.</li>
   <li>The <b>VU meter</b> beside it shows how loud the preview's sound is, left and right.</li>
-  <li><b>What FFmpeg gets, in order</b> lists the whole sound chain the save will use.</li>
+  <li><b>What FFmpeg gets, in order</b>, in the <b>Processing chain</b> card on the right, lists the whole sound chain the save will use.</li>
 </ul>
 <div class="tip"><b>Tip:</b> play a loud scene and a quiet one and watch the VU meter: dialogue should sit mostly in the amber,
 with red only now and then.</div>

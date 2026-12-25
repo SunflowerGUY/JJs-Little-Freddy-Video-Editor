@@ -1,6 +1,6 @@
 # Little Freddy Video Editor 🎬✂️
 
-**Version 4.1** — 12 December 2026. See the [changelog](CHANGELOG.md) for every version.
+**Version 4.2** — 21 December 2026. See the [changelog](CHANGELOG.md) for every version.
 
 A dark-themed, full-screen video editor for [FFmpeg](https://ffmpeg.org), built with Python and CustomTkinter, for **Windows** and **Linux**.
 
@@ -148,8 +148,8 @@ Data tracks and chapters are not copied to the new file.
 
 ### Option B — Run from source
 ```bash
-pip install customtkinter pillow tkinterdnd2
-python "LITTLE FREDDY_v4-1-W.py"
+pip install customtkinter pillow tkinterdnd2 numpy scipy
+python "LITTLE FREDDY_v4-2-W.py"
 ```
 
 ---
@@ -209,7 +209,8 @@ The Ctrl shortcuts work from any of Freddy's windows (the Audio Inspector and Sc
 
 ```
 LITTLE FREDDY/
-├── LITTLE FREDDY_v4-1-W.py         # The app (Windows)
+├── LITTLE FREDDY_v4-2-W.py         # The app (Windows)
+├── crackle_engine.py               # The Crackle Cleaner's click repair (needs numpy and scipy)
 ├── build.bat                       # Builds the Windows EXE with PyInstaller
 ├── check_updates.py                # Lists package updates at the end of a build (installs nothing)
 ├── generate_ico.py                 # Makes FF-V-app_icon.ico from FF Video Editor.png during the build
@@ -228,7 +229,8 @@ LITTLE FREDDY/
 ├── images/                         # Source artwork for the crop tool's arrow keys
 ├── screenshots/                    # Images used in this README
 └── Little Freddy- Linux/
-    ├── LITTLE FREDDY_v4-1-L.py     # The app (Linux)
+    ├── LITTLE FREDDY_v4-2-L.py     # The app (Linux)
+    ├── crackle_engine.py           # The Crackle Cleaner (Linux copy)
     ├── install.sh                  # One-time installer
     ├── run.sh                      # Launcher (always runs the newest version)
     ├── lf_app_icon.png             # Menu / desktop icon
@@ -238,7 +240,7 @@ LITTLE FREDDY/
     └── Little Freddy Linux Instructions.docx / .pdf  # Step-by-step Mint guide
 ```
 
-The Windows and Linux scripts share the same code apart from the Windows-only parts (the drive-activity lights, for example), and carry their own version tag (`4.1.W` / `4.1.L`). Settings are saved in `FFVE-settings.json` next to the app.
+The Windows and Linux scripts share the same code apart from the Windows-only parts (the drive-activity lights, for example), and carry their own version tag (`4.2.W` / `4.2.L`). Settings are saved in `FFVE-settings.json` next to the app.
 
 ---
 

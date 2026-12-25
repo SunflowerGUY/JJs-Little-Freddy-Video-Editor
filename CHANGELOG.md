@@ -2,6 +2,105 @@
 
 Every version, newest first. The front page is [README.md](README.md).
 
+**v4.23** (EXE built 24 December, rebuilt 26 December: `dist\LITTLE FREDDY_v4-23-W.exe`)
+
+- **A film's own captions in the Subtitle Band, 26 December** (Adrian): plain captions already inside the film (SRT, WebVTT, MP4 text) are now placed in the band, as added files are. Before, they were copied as they were and VLC drew them low. ASS and picture captions are left as they are.
+- **Lettering shadow, 24 December** (Adrian): it now falls down and to the right.
+
+**v4.22** (EXE built 24 December: `dist\LITTLE FREDDY_v4-22-W.exe`)
+
+- **Gold Knob slider, 24 December** (Adrian): skins that use the new Gold Knob slider show it.
+
+**v4.21** (EXE built 24 December: `dist\LITTLE FREDDY_v4-21-W.exe`)
+
+- **Drop shadow strength, 24 December** (Adrian): a skin saved in Skin Design Studio 0.33 sets the shadow under the lettering on the cards (not the buttons).
+
+**v4.20** (EXE built 24 December: `dist\LITTLE FREDDY_v4-20-W.exe`)
+
+- **New Skin Engine, 24 December** (Adrian): skin files can now set hue, colour strength and saturation on backgrounds and faceplates (Skin Design Studio 0.31).
+
+**v4.19** (EXE built 23 December: `dist\LITTLE FREDDY_v4-19-W.exe`)
+
+- **Every loaded skin in the menu, 23 December** (Adrian): the Skins menu lists all the skins you've loaded, not just the last one.
+
+**v4.18** (EXE built 23 December, replaced by v4.19)
+
+- **Skins menu moved, 23 December** (Adrian): now second from the end of the menu bar, just before Help.
+
+**v4.17** (EXE built 23 December, replaced by v4.18)
+
+- **Remove a skin, 23 December** (Adrian): Skins > Remove Skin deletes Freddy's own copy of a loaded skin. The original in Skin Design Studio isn't touched. Removing the one in use restarts in Navy.
+
+**v4.16** (not yet built as an EXE)
+
+- **Bigger, bold lettering in the cards, 23 December** (Adrian): all text in every card is 1 point bigger and bold, as in the Subtitle Toolbox (`freddy_cardfont.py`). Menus, tabs and pop-ups are unchanged.
+
+**v4.15** (EXE built 22 December and tested from empty folders: `dist\LITTLE FREDDY_v4-15-W.exe`)
+
+- **Faint strip on the Subtitles tab, 22 December** (Adrian): under "Add subtitles from a file", the list of files lost the metal behind it each time it was filled. It now puts it back.
+
+**v4.14** (not yet built as an EXE)
+
+- **Scroll bars only when needed, 22 December** (Adrian): on the Crop, Resize, Effects, Subtitles and Intro tabs the bar shows only when the cards don't fit. The space under the last card went, so Resize fits a full-size window without one.
+
+**v4.13** (not yet built as an EXE)
+
+- **Stray line on the Loudness card, 22 December** (Adrian): a short vertical line under the Starting point buttons was an empty label too narrow to be given its metal. Removed.
+
+**v4.12** (not yet built as an EXE)
+
+- **No boxes behind lettering on the cards, 22 December** (Adrian): headings, notes, tick boxes, radio buttons and the Basics icons now sit straight on the card's metal (the pieces behind them are cut from the card's own piece, so they line up after scrolling or a change of layout). The Basics icons are dark on a pale card.
+
+**v4.11** (not yet built as an EXE)
+
+- **The (i) buttons have no box, 22 December** (Adrian): the card's metal now shows right round each round information icon, with a soft ring while the mouse is on it. (Navy, with its flat cards, is unchanged.)
+
+**v4.10** (not yet built as an EXE)
+
+- **No pale square round a greyed-out slider knob, 22 December** (Adrian): the handle hidden under the cap was repainted when the mouse moved off, and a disabled slider was never redrawn. It stays hidden now.
+
+**v4.9** (EXE built 22 December and tested from empty folders: `dist\LITTLE FREDDY_v4-9-W.exe`)
+
+- **A missing or broken skin library, 22 December** (Adrian): Freddy still starts, in Gunmetal Blue, and a message says what is wrong; the chosen skin is kept for when the files are back. Single missing or damaged objects are replaced by the usual ones and noted in the log. Also fixed: a skin with the same background and faceplate colour, or a lost built-in skin, could stop other skins loading.
+
+**v4.8** (not yet built as an EXE)
+
+- **Scopes centred, 22 December** (Adrian): the Scopes card sits midway between the picture and the cards on its right. The picture's area is a little narrower for it.
+
+**v4.7** (not yet built as an EXE)
+
+- **Skins menu, 22 December** (Adrian): the skin choices and Load Skin File moved from the foot of View to their own **Skins** menu (Alt+K).
+- **Scopes card** (Adrian): the Scopes now sit in a card like the others, with the rounded edge and screws (not in Navy, which was already rounded, or in the floating Scopes window).
+- **Room between cards** (Adrian): more space between the cards on the Crop, Resize, Effects, Subtitles and Intro tabs.
+
+**v4.6** (not yet built as an EXE)
+
+- **No more boxes behind the cards, 22 December** (Adrian, with a very pale background): the plain frames that lay the window out showed as flat boxes and strips with borders over the textured background. With a skin file or Light Aluminium, they now show the background itself, their borders are gone, menu lettering is dark on a pale background, and cards further down a scrolling panel no longer turn black.
+
+**v4.5** (not yet built as your release EXE)
+
+- **Shared Skin Engine, 22 December** (Adrian): Freddy now draws its skins with the JJ Skin Engine and its library, from its own copy in `skin engine`. Run from the script, it reads the shared library, so a new slider, button or jog wheel is there at once. A skin file asking for something the library doesn't have gets the usual one, and Freddy says which. Imported slider caps work too. To take the newest objects into an EXE, run the engine's `copy` command before building.
+
+**v4.4** (not yet built as an EXE)
+
+- **View > Load Skin File, 22 December** (Adrian): pick any skin saved by Skin Design Studio. Freddy keeps a copy (with its pictures) in `skins/loaded`, restarts itself and reopens the project in the new look, with the design's slider, buttons and jog wheel. It then appears under View as **Skin: name (file)**. Choosing any skin in the View menu now restarts Freddy itself. The design's round knob and horizontal meter have no place in Freddy.
+
+**v4.3** (not yet built as an EXE)
+
+- **Light Aluminium skin, 22 December** (Adrian): **View > Skin** also offers Light Aluminium, Adrian's design from Skin Design Studio: blue brushed-metal window, pale brushed faceplates with dark bold lettering, amber-on-black value boxes, chrome knob sliders, dark Studio buttons and the dark knurled jog wheel. New files: `freddy_light.py`, the Studio engine (`jj_rack_skins.py`, `jj_rack_skins_ctk.py`, `jj_stylish_dashboard_ctk.py`) and `skins/`.
+
+**v4.2** — 21 December 2026
+
+- **Quicker, friendlier start, 22 December** (Adrian): the EXE shows "Little Freddy is starting, please wait" at once, and no longer carries large libraries Freddy never used.
+- **Every suggestion is -20 LUFS with Loudness Compression, 22 December** (Adrian): **Use the suggestion** always sets both, with the Compressor preset that suits the film. The -23 LUFS plain boost for quiet, balanced films is no longer suggested.
+- **-20 LUFS brings Loudness Compression, 22 December** (Adrian): picking -20 LUFS as the Target loudness also sets the Starting point to Loudness Compression.
+- **Bluer Gunmetal skin and more room in the Audio Workspace, 22 December** (Adrian): the brushed metal is more saturated, to Adrian's mock-up. Each card now has one outline, complete on all four sides. The Compressor graph is a little shorter, its sliders and the Crackle Cleaner's are spaced out, and the right-hand panel is narrower so the waveform is wider.
+- **Audio Workspace cards rearranged, 22 December** (Adrian): the Compressor's controls are now inside the Compressor card: Threshold, Ratio and Makeup stacked under the graph, the Tips at the bottom. The Crackle Cleaner moves up on the right, with the Processing chain card under it.
+- **Crackle Cleaner in the Audio Workspace, 21 December** (Adrian): the engine of JJ's Crackle Cleaner, for old films with clicks, crackle and hiss. A new card under the Compressor with an On/Off switch (Off to start), four sliders (**Crackle**, **Hiss**, **Bass**, **Voice body**) and a tick to copy a film's single sound-carrying side to both ears. It cleans the sound first, before the Compressor and Loudness. **Play 20 s** loops 20 seconds from the picture's time and switches between Original, Cleaned and What was removed (with **Turn it up** for the quiet gaps). The film's own **Play** button and the spacebar play the cleaned sound too, cleaned a few seconds ahead of what you hear (a setting changed while it plays restarts it from there). Saving first makes a cleaned track (**Cleaning the sound**, about a tenth of a second per second of film on a normal PC), then FFmpeg uses it in place of the film's track; the Processing chain, the report and the file's edit tag say so. A green **Crackle & Pop Cleaning Enabled** badge sits over the Audio Inspector's graph while it is on.
+- **Gunmetal Blue skin, 21 December** (Adrian, from Levels Magic): **View > Skin** now offers Navy (as before) or Gunmetal Blue: brushed gunmetal window, metal cards with a screw in each corner and capitalised titles, near-black recessed screens, blue LCD boxes for slider values, menus and entries. The metal is Levels Magic's own painters (`freddy_metal.py`): one sheet of brushed metal runs unbroken behind the window, cards and text labels; cards have its lit edge and screws; sliders are its graduated fader with a ribbed cap; buttons are its shaded keys. The choice is saved and takes effect the next time Freddy starts.
+- **Processing chain card, 21 December:** the Compressor's "What FFmpeg gets, in order" lines moved to a card of their own, so the Compressor controls card is shorter.
+- Limits: the Audio Inspector and its suggestion still measure the film's own sound; a surround track is mixed to stereo when cleaned; Batch Save does not use the cleaner yet. Needs numpy and scipy (bundled in the EXE, so it is bigger: about 69 MB; the Linux installer adds them).
+
 **v4.1** — 12 December 2026
 
 - **Mono choices in Channels, 12 December** (Adrian, for On the Riviera, whose right channel is completely silent): **Mono (from Left Channel)**, **Mono (from Right Channel)** and **Mono (Left + Right Mixed)**. The sound is two identical channels, so it comes out of both speakers; it is re-encoded like a Stereo Downmix. The Audio Inspector, preview, favourites, saved parameters and Batch Save all carry the choice.

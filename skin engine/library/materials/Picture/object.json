@@ -1,0 +1,13 @@
+{
+  "name": "Picture",
+  "kind": "materials",
+  "added": "2026-12-22",
+  "order": 60,
+  "family": "Picture",
+  "settings": {
+    "file": "",
+    "fit": "Fill",
+    "size": 1.0,
+    "brightness": 1.0
+  }
+}

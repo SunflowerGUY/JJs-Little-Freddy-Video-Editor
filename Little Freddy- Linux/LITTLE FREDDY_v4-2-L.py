@@ -21,14 +21,22 @@ import concurrent.futures
 import queue
 import webbrowser
 import collections
+import atexit
+import socket
+import multiprocessing
 import tkinter as tk
 import customtkinter as ctk
 import jj_ffmpeg_info_ctk as ffinfo   # Help > FFmpeg Info
 import jj_getting_started_ctk as started   # Help > Getting Started, and the first run
 import jj_problem_report_ctk as problems   # Help > Save a Problem Report
 from tkinter import filedialog, messagebox, Menu
-from PIL import Image as PilImage, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageTk
+from PIL import Image as PilImage, ImageChops, ImageDraw, ImageFilter, ImageTk
 
+try:  # JJ's Crackle Cleaner engine (click repair, hiss, bass, voice body): needs numpy and scipy
+    import crackle_engine as crackle
+except Exception:  # not there (or no numpy / scipy): the Crackle Cleaner card says so
+    crackle = None
+import freddy_metal as metal   # the Gunmetal Blue skin
 import jj_about_coffee_ctk as about   # the coffee card in Help > About (4 Nov 2026)
 
 # Drag and drop (a video dropped on the preview opens it) needs the tkinterdnd2
@@ -39,7 +47,7 @@ except ImportError:
     TkinterDnD = DND_FILES = None
 
 
-APP_VERSION = "4.1.W"
+APP_VERSION = "4.2.L"
 def _build_date():
     """The EXE's own date (or the script's, run as a script), so it never needs typing in
     (Adrian, 4 Nov 2026: About still said 23 October after later builds; as in the Subtitle Toolbox)."""
@@ -69,7 +77,6 @@ BLUE_HOVER = "#5a9dff"
 PURPLE = "#8b5cf6"
 GREEN = "#34d399"
 AMBER = "#fbbf24"
-ORANGE = "#fb923c"  # nothing chosen yet (the Scrolling Intro's files)
 RED = "#f87171"
 SELECTED = "#223b6c"    # blue tint on CARD: selected sidebar item, dropdown hover
 HOVER = "#24305a"
@@ -95,6 +102,42 @@ TRIM_TEXT = "#0b2a06"     # dark text on the bright green
 TIP_BG = "#fde68a"      # hover tooltips: soft yellow with black text, easy to read
 TIP_TEXT = "#000000"
 TIP_BORDER = "#d4a017"
+
+# ---------------------------------------------------------------- skins (21 Dec 2026)
+# Navy is the dashboard look above. Gunmetal Blue is Levels Magic's brushed-metal skin: gunmetal
+# faceplates with screws, near-black recessed screens, blue LCD boxes, bevelled keys, metal knobs.
+# The choice is read from FFVE-settings.json here, before anything is built, because many colours
+# are named in default arguments; View > Skin saves it, and it takes effect the next time Freddy starts.
+SKINS = ("Navy", "Gunmetal Blue")
+
+
+def _saved_skin():
+    if os.environ.get("LITTLE_FREDDY_SKIN") in SKINS:  # for testing
+        return os.environ["LITTLE_FREDDY_SKIN"]
+    try:
+        folder = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(folder, "FFVE-settings.json"), "r", encoding="utf-8") as f:
+            name = json.load(f).get("skin")
+        return name if name in SKINS else SKINS[0]
+    except Exception:
+        return SKINS[0]
+
+
+SKIN = _saved_skin()
+FACE = INSET        # the face of a card (section): in Navy the sunken blue, in Gunmetal the metal
+RIM = BORDER        # a card's edge
+LCD = TEXT          # figures in a value box
+LCD_BG = None       # None: no value box (Navy)
+KNOB = "#ffffff"    # slider knobs
+WELL = CARD         # the big panels that hold cards (Gunmetal: the dark window shows through)
+if SKIN == "Gunmetal Blue":
+    BG, CARD, CARD_2, INSET, BORDER = "#161f2f", "#2c3c58", "#41537a", "#0a0d13", "#0b111c"
+    TEXT, MUTED, DISABLED, FAINT, LINK = "#ecf2fc", "#bccae2", "#7a8aab", "#a9b8d4", "#8fd0ff"
+    HOVER, SELECTED, SCROLL, SCROLL_HOVER, WARN_FILL = "#55698f", "#2a5a96", "#5a6c92", "#7487ad", "#4a4636"
+    FACE, RIM, LCD, LCD_BG, KNOB = "#1e3356", "#51658c", "#78d6ff", "#041020", "#d5dbe6"
+    CARD, BG = FACE, "#13213a"  # (both as blue as the metal, 22 Dec)
+    WELL = BG   # the cards a medium gunmetal blue, the window far darker (21 Dec, Adrian)
+    metal.install()               # the metal sliders and keys, for everything made from here on
 # Fonts and the log viewer's name differ by platform: Consolas / Segoe UI and
 # Notepad only exist on Windows, and Tk silently swaps a missing font for a
 # proportional one (which breaks the column-aligned log output).
@@ -146,6 +189,17 @@ def apply_dashboard_theme():
         scrollbar_button_color=SCROLL, scrollbar_button_hover_color=SCROLL_HOVER)
     put("CTkScrollableFrame", label_fg_color=CARD_2)
     put("DropdownMenu", fg_color=CARD_2, hover_color=SELECTED, text_color=TEXT)
+    if SKIN == "Gunmetal Blue":
+        put("CTkFrame", corner_radius=10, fg_color=BG)   # frames that only hold cards are the dark window, not a second card
+        put("CTkButton", corner_radius=5)
+        put("CTkEntry", corner_radius=4, fg_color=LCD_BG, text_color=LCD)
+        put("CTkOptionMenu", corner_radius=4, fg_color=LCD_BG, button_color=LCD_BG, button_hover_color=HOVER,
+            text_color=LCD)
+        put("CTkComboBox", corner_radius=4, fg_color=LCD_BG, button_color=LCD_BG, button_hover_color=HOVER,
+            text_color=LCD)
+        put("CTkSlider", fg_color=INSET, button_color=KNOB, button_hover_color="#ffffff")
+        put("CTkSegmentedButton", corner_radius=5, fg_color=INSET, unselected_color=CARD_2)
+        put("CTkTextbox", corner_radius=6, fg_color=INSET)
     if UI_FONT:
         theme["CTkFont"]["family"] = UI_FONT
 
@@ -252,6 +306,23 @@ class CtkGeometry:
         return tk.Place.place_configure(self, **self._scaled_args(dict(kwargs)))
 
 
+def _metal_kind(colour):
+    """Which sheet of metal lies under a widget of this colour: the cards' face or the window's."""
+    return {FACE.lower(): "face", BG.lower(): "frame"}.get(str(colour).lower()) if SKIN != "Navy" else None
+
+
+def _metal_under(widget, kind, inset=0, decorate=None):
+    """Put the metal under a Frame: a Label inside it, below everything else, shows the cut of the sheet."""
+    label = tk.Label(widget, bd=0, highlightthickness=0, bg=widget.cget("bg"))
+    label.place(x=inset, y=inset, relwidth=1, relheight=1, width=-2 * inset, height=-2 * inset)
+    label.bindtags((str(widget),) + label.bindtags())  # clicks on the metal reach the frame's own bindings
+
+    def show(photo, label=label):
+        label.configure(image=photo)
+        label.image = photo
+    metal.Metal.attach(widget, kind, show, inset, decorate)
+
+
 class Row(CtkGeometry, tk.Frame):
     """A plain Tk frame standing in for a transparent CTkFrame: the frames that only line things
     up (a row of a slider, a caption, a group of buttons). It looks the same, in its card's colour,
@@ -279,6 +350,9 @@ class Row(CtkGeometry, tk.Frame):
         if height is not None:
             options["height"] = self._scaled(height)
         super().__init__(master, **options, **kwargs)
+        kind = _metal_kind(self.cget("bg")) if SKIN != "Navy" else None
+        if kind:
+            _metal_under(self, kind)
 
     def _scaled(self, value):
         return int(value * self._scale)  # Tk drops the fraction, as it does for CTkFrame's size
@@ -418,6 +492,159 @@ class LightLabel(CtkGeometry, tk.Label):
         if key == "wraplength":
             return round(float(super().cget("wraplength")) / self._scale)
         return super().cget(key)
+
+
+class MetalLabel(CtkGeometry, tk.Canvas):
+    """LightLabel for the Gunmetal Blue skin: the same label, but drawn on a small canvas so the
+    brushed metal shows behind its words (a Tk Label can only have a flat background). Takes and
+    answers the same settings as LightLabel (text, text_color, font, wraplength, width, height,
+    anchor, justify, fg_color)."""
+
+    def __init__(self, master, text="", text_color=None, font=None, anchor="center", justify="center",
+                 wraplength=0, width=0, height=28, fg_color="transparent", corner_radius=None,
+                 compound=None, **kwargs):
+        try:
+            self._scale = ctk.ScalingTracker.get_widget_scaling(master)
+        except Exception:
+            self._scale = 1.0
+        self._min = [width, height]
+        self._font_given = font if font is not None else ctk.CTkFont()
+        self._text_colour = text_color if text_color is not None else ctk.ThemeManager.theme["CTkLabel"]["text_color"]
+        self._text = text
+        self._anchor, self._wrap = anchor, wraplength
+        bg = visible_colour(master) if fg_color == "transparent" else _dark(fg_color)
+        super().__init__(master, bg=bg, bd=0, highlightthickness=0, **kwargs)
+        self._text_item = self.create_text(0, 0, text=text, anchor=anchor, justify=justify,
+                                           font=self._tk_font(self._font_given), fill=_dark(self._text_colour),
+                                           width=round(wraplength * self._scale))
+        self._picture = None
+        self._tex = None
+        self._fit()
+        self.bind("<Configure>", lambda _e: self._place_text(), add="+")
+        kind = _metal_kind(bg)
+        if kind:
+            metal.Metal.attach(self, kind, self._show_metal)
+
+    def _show_metal(self, photo):
+        self._picture = photo
+        if self._tex is None:
+            self._tex = self.create_image(0, 0, anchor="nw", image=photo)
+            self.tag_lower(self._tex)
+        else:
+            self.itemconfigure(self._tex, image=photo)
+
+    def _tk_font(self, font):
+        if isinstance(font, ctk.CTkFont):
+            if getattr(self, "_watched_font", None) is not font:
+                self._unwatch_font()
+                font.add_size_configure_callback(self._font_resized)
+                self._watched_font = font
+            return font.create_scaled_tuple(self._scale)
+        self._unwatch_font()
+        if isinstance(font, tuple) and len(font) >= 2:
+            return (font[0], -abs(round(font[1] * self._scale)), *font[2:])
+        return font
+
+    def _unwatch_font(self):
+        font = getattr(self, "_watched_font", None)
+        if font is not None:
+            try:
+                font.remove_size_configure_callback(self._font_resized)
+            except Exception:
+                pass
+            self._watched_font = None
+
+    def _font_resized(self):
+        try:
+            self.itemconfigure(self._text_item, font=self._tk_font(self._font_given))
+            self._fit()
+        except tk.TclError:
+            pass
+
+    def destroy(self):
+        self._unwatch_font()
+        metal.Metal._pending.discard(self)
+        super().destroy()
+
+    def _fit(self):
+        box = self.bbox(self._text_item)
+        w, h = (box[2] - box[0], box[3] - box[1]) if box else (0, 0)
+        super().configure(width=max(w, int(self._min[0] * self._scale)), height=max(h, int(self._min[1] * self._scale)))
+        self._place_text()
+
+    def _place_text(self):
+        w, h = max(1, self.winfo_width()), max(1, self.winfo_height())
+        a = self._anchor
+        compass = a if a != "center" else ""
+        x = 0 if "w" in compass else (w if "e" in compass else w / 2)
+        y = 0 if "n" in compass else (h if "s" in compass else h / 2)
+        self.coords(self._text_item, x, y)
+
+    def configure(self, cnf=None, **kwargs):
+        refit = False
+        if "text" in kwargs:
+            self._text = kwargs.pop("text")
+            self.itemconfigure(self._text_item, text=self._text)
+            refit = True
+        if "text_color" in kwargs:
+            self._text_colour = kwargs.pop("text_color")
+            self.itemconfigure(self._text_item, fill=_dark(self._text_colour))
+        if "fg" in kwargs:
+            self.itemconfigure(self._text_item, fill=kwargs.pop("fg"))
+        if "font" in kwargs:
+            self._font_given = kwargs.pop("font")
+            self.itemconfigure(self._text_item, font=self._tk_font(self._font_given))
+            refit = True
+        if "wraplength" in kwargs:
+            self._wrap = kwargs.pop("wraplength")
+            self.itemconfigure(self._text_item, width=round(self._wrap * self._scale))
+            refit = True
+        if "justify" in kwargs:
+            self.itemconfigure(self._text_item, justify=kwargs.pop("justify"))
+        if "anchor" in kwargs:
+            self._anchor = kwargs.pop("anchor")
+            self.itemconfigure(self._text_item, anchor=self._anchor)
+            refit = True
+        for i, key in enumerate(("width", "height")):
+            if key in kwargs:
+                self._min[i] = kwargs.pop(key)
+                refit = True
+        colour = kwargs.pop("fg_color", None)
+        if colour is not None:
+            kwargs["bg"] = visible_colour(self.master) if colour == "transparent" else _dark(colour)
+        kwargs.pop("corner_radius", None)
+        kwargs.pop("compound", None)
+        result = super().configure(cnf, **kwargs) if (cnf or kwargs) else None
+        if refit:
+            self._fit()
+        return result
+
+    config = configure
+
+    def cget(self, key):
+        if key == "text":
+            return self._text
+        if key == "text_color":
+            return self._text_colour
+        if key == "font":
+            return self._font_given
+        if key in ("width", "height"):
+            return self._min[0 if key == "width" else 1]
+        if key == "wraplength":
+            return self._wrap
+        if key == "fg":
+            return _dark(self._text_colour)
+        return super().cget(key)
+
+
+if SKIN != "Navy":
+    _PlainLightLabel = LightLabel
+
+    def LightLabel(master, *args, **kwargs):  # noqa: N802 (it stands in for the class)
+        """Gunmetal Blue: labels sit on the metal (MetalLabel), except one that carries a picture."""
+        if "image" in kwargs:
+            return _PlainLightLabel(master, *args, **kwargs)
+        return MetalLabel(master, *args, **kwargs)
 
 
 class NoticePanel:
@@ -697,104 +924,6 @@ if sys.platform == "win32":
         "startupinfo": _startupinfo,
         "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000),
     }
-
-# Drive thermometers in Batch Save (19 Nov 2026). (green up to, amber up to, wait for it to cool above) in °C.
-# Read straight from Windows' storage query: no administrator rights, no helper program.
-DRIVE_TEMP_LIMITS_HDD = (45, 50, 55)
-DRIVE_TEMP_LIMITS_SSD = (60, 70, 75)
-
-class DriveWatch:
-    """Reads drive temperatures for the Batch Save thermometers (Windows only; elsewhere it does nothing)."""
-
-    def __init__(self):
-        tmp = tempfile.gettempdir()
-        self.script = os.path.join(tmp, "freddy-drive-temps.ps1")
-        self.out = os.path.join(tmp, "freddy-drive-temps.json")
-        self.stop_file = os.path.join(tmp, "freddy-drive-temps.stop")
-        self.state = "idle"   # idle, running or declined (the Windows question was answered No)
-        self.started = 0.0
-
-    @staticmethod
-    def letter_of(path):
-        drive = os.path.splitdrive(os.path.abspath(path))[0]
-        return drive[0].upper() if len(drive) == 2 and drive[1] == ":" else None
-
-    def describe(self, letters):
-        """{letter: {"disk": number, "name": model, "limits": (green, amber, wait)}} for local drive letters."""
-        if sys.platform != "win32" or not letters:
-            return {}
-        quoted = ",".join(f"'{l}'" for l in sorted(letters))
-        # WMI answers in under a second; the Get-Partition cmdlet took 17 seconds to load on the first call.
-        ps = ("foreach ($l in " + quoted + ") { "
-              "$p = Get-CimInstance -Query (\"ASSOCIATORS OF {Win32_LogicalDisk.DeviceID='\" + $l + \":'} "
-              "WHERE AssocClass=Win32_LogicalDiskToPartition\"); "
-              "$n = ($p | Select-Object -First 1).DiskIndex; "
-              "if ($null -ne $n) { "
-              "$d = Get-CimInstance -Namespace root/microsoft/windows/storage -ClassName MSFT_PhysicalDisk "
-              "-Filter (\"DeviceId='\" + $n + \"'\"); "
-              "\"$l|$n|$($d.FriendlyName)|$($d.MediaType)|$($d.BusType)\" } }")
-        try:
-            encoded = base64.b64encode(ps.encode("utf-16-le")).decode("ascii")
-            result = subprocess.run(["powershell", "-NoProfile", "-EncodedCommand", encoded], capture_output=True,
-                                    text=True, timeout=40, **SUBPROCESS_WINDOW_KWARGS)
-        except Exception:
-            return {}
-        found = {}
-        for line in result.stdout.splitlines():
-            parts = line.strip().split("|")
-            if len(parts) != 5 or not parts[1].isdigit():
-                continue
-            letter, disk, name, media, bus = parts
-            ssd = media.strip() in ("4", "SSD") or bus.strip() in ("17", "NVMe")  # 4 = SSD, 17 = NVMe
-            found[letter] = {"disk": disk, "name": name.strip() or "drive",
-                             "limits": DRIVE_TEMP_LIMITS_SSD if ssd else DRIVE_TEMP_LIMITS_HDD}
-        return found
-
-    def start(self, disk_ids):
-        """Nothing to start: the temperature is asked for directly (no administrator rights needed)."""
-        self.state = "running"
-        self.started = time.time()
-
-    @staticmethod
-    def _query(number):
-        """One drive's temperature in °C, or None. Windows' own storage query (StorageDeviceTemperatureProperty),
-        which a normal program may ask; it works for SATA and NVMe drives inside the PC, and most USB drives
-        don't answer it."""
-        import ctypes
-        import ctypes.wintypes as wt
-        import struct
-        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-        kernel.CreateFileW.restype = wt.HANDLE
-        kernel.CreateFileW.argtypes = [wt.LPCWSTR, wt.DWORD, wt.DWORD, wt.LPVOID, wt.DWORD, wt.DWORD, wt.HANDLE]
-        kernel.DeviceIoControl.argtypes = [wt.HANDLE, wt.DWORD, wt.LPVOID, wt.DWORD, wt.LPVOID, wt.DWORD,
-                                           ctypes.POINTER(wt.DWORD), wt.LPVOID]
-        handle = kernel.CreateFileW(f"\\\\.\\PhysicalDrive{number}", 0, 3, None, 3, 0, None)
-        if handle is None or handle == wt.HANDLE(-1).value:
-            return None
-        try:
-            query = struct.pack("<II4x", 52, 0)   # StorageDeviceTemperatureProperty, standard query (12 bytes)
-            buf = ctypes.create_string_buffer(512)
-            got = wt.DWORD(0)
-            if not kernel.DeviceIoControl(handle, 0x2D1400, query, len(query), buf, 512, ctypes.byref(got), None):
-                return None
-            count = struct.unpack_from("<H", buf, 12)[0]
-            if not count:
-                return None
-            temp = struct.unpack_from("<h", buf, 26)[0]
-            return temp if 0 < temp < 150 else None
-        except Exception:
-            return None
-        finally:
-            kernel.CloseHandle(handle)
-
-    def read(self, disk_ids):
-        """{disk number as text: °C or None}."""
-        if sys.platform != "win32":
-            return {}
-        return {d: self._query(int(d)) for d in disk_ids}
-
-    def stop(self):
-        self.state = "idle"
 
 
 def full_speed(proc):
@@ -1700,6 +1829,115 @@ class SoundStream:
             winmm.waveOutClose(handle)
 
 
+_UNSET = object()
+
+
+class CrackleFeed:
+    """The Crackle Cleaner's click repair, running just ahead of the speakers (Adrian, 21 Dec 2026).
+
+    Plays use it instead of the film's own sound while the Crackle Cleaner is On: it decodes the
+    track from `start`, repairs it in short pieces (3 s, then 6 s) with the engine's own context
+    either side so the joins don't show, and writes the result to a local socket that the sound's
+    FFmpeg reads as its input. FFmpeg's pipe back-pressure keeps it only a few seconds ahead: when
+    the speakers stop taking sound, the socket fills and this waits. The hiss and tone steps, and
+    Freddy's own sound filters, are then FFmpeg's, in the sound's filter chain."""
+
+    FIRST, NEXT = 3.0, 6.0   # seconds in the first piece, and in each after it
+
+    def __init__(self, engine, path, info, start, length, level, pool):
+        self.engine, self.path, self.info = engine, path, info
+        self.start, self.length, self.level, self.pool = start, length, level, pool
+        self.stopped = False
+        self._dec = self._conn = None
+        self._server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self._server.bind(("127.0.0.1", 0))
+        self._server.listen(1)
+        self.port = self._server.getsockname()[1]
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def stop(self):
+        self.stopped = True
+        for thing in (self._conn, self._server):
+            try:
+                thing.close()
+            except Exception:
+                pass
+        if self._dec is not None:
+            try:
+                self._dec.kill()
+            except Exception:
+                pass
+
+    def _run(self):
+        eng, info = self.engine, self.info
+        np, ch, pad = eng.np, info["channels"], eng.PAD
+        thr = eng.threshold(self.level) if self.level > 0 else None
+        try:
+            self._server.settimeout(20)
+            self._conn, _addr = self._server.accept()
+            self._conn.settimeout(None)
+            self._dec = subprocess.Popen(
+                eng._decode_args(self.path, start=self.start, length=self.length, **eng._info_decode(info)),
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=eng.NO_WINDOW)
+
+            def read(frames):
+                raw = self._dec.stdout.read(frames * ch * 4)
+                return np.frombuffer(raw[:len(raw) // (ch * 4) * ch * 4], np.float32).reshape(-1, ch)
+
+            rate = info["rate"]
+            previous = np.zeros((0, ch), np.float32)
+            look = np.zeros((0, ch), np.float32)
+            size = int(self.FIRST * rate)
+            while not self.stopped:
+                new = read(size + (pad if not len(look) else 0))
+                data = np.concatenate([look, new])
+                final = len(new) < size or len(data) <= pad
+                current, look = (data, data[:0]) if final else (data[:-pad], data[-pad:])
+                if not len(current):
+                    break
+                if thr is None:
+                    out = current
+                else:
+                    block = np.concatenate([previous, current, look])
+                    jobs = [self.pool.submit(eng.repair, block[:, c].astype(np.float64), thr) for c in range(ch)]
+                    cols = []
+                    for job in jobs:
+                        while True:
+                            if self.stopped:
+                                return
+                            try:
+                                cols.append(job.result(timeout=0.2))
+                                break
+                            except concurrent.futures.TimeoutError:
+                                pass
+                    skip = len(previous)
+                    out = np.stack([c[skip:skip + len(current)] for c in cols], axis=1)
+                self._conn.sendall(out.astype(np.float32).tobytes())
+                previous = current[-pad:]
+                if final:
+                    break
+                size = int(self.NEXT * rate)
+        except Exception:
+            pass   # stopped, or the sound's FFmpeg went away: nothing more to feed
+        finally:
+            self.stop()
+
+
+class CleanedSoundStream(SoundStream):
+    """A SoundStream whose sound comes from a CrackleFeed; stopping it stops the feed too."""
+
+    def __init__(self, cmd, feed):
+        self._feed = feed
+        super().__init__(cmd)
+
+    def stop(self):
+        try:
+            self._feed.stop()
+        except Exception:
+            pass
+        super().stop()
+
+
 class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else ())):
     def __init__(self):
         # Linux taskbars label the window by its WM_CLASS, which Tk otherwise
@@ -1707,6 +1945,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         # matches to install.sh's little-freddy.desktop for the name and
         # icon. Windows ignores it (the taskbar uses the title).
         super().__init__(className="little-freddy")
+        if "pyi_splash" in sys.modules or getattr(sys, "frozen", False):
+            self.attributes("-alpha", 0.0)  # unseen until drawn: see _reveal (it showed white)
         self._dnd_ok = False
         if TkinterDnD is not None:
             try:
@@ -1760,6 +2000,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         self.after(50, self._maximise)
 
         # The dashboard theme is applied before this window is created (see __main__).
+        if SKIN != "Navy":
+            self.after(10, self._skin_background)
 
         if getattr(sys, "frozen", False):
             self._app_dir = os.path.dirname(sys.executable)
@@ -2600,8 +2842,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         for label, group, tab in (("Reset Crop", "crop", "Crop"), ("Reset Stretch", "stretch", "Resize"),
                                   ("Reset Resize", "resize", "Resize"),
                                   ("Reset Effects", "effects", "Effects"),
-                                  ("Reset Subtitles", "subtitles", "Subtitles"),
-                                  ("Reset Scrolling Intro", "intro", "Intro")):
+                                  ("Reset Subtitles", "subtitles", "Subtitles")):
             edit_items.append((label, "", video_ws(lambda g=group: self._reset(g), tab), idle_video))
         edit_items += [
             ("Reset Colour", "", colour_ws(lambda: self._reset("colour")), idle_video),
@@ -2613,7 +2854,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         add_menu("Edit", fill(self._dark_menu(), edit_items), "e")
 
         # View: the radio marks are brought up to date as the menu opens.
-        self._menu_vars = {"workspace": tk.StringVar(), "tab": tk.StringVar(), "view": tk.StringVar()}
+        self._menu_vars = {"workspace": tk.StringVar(), "tab": tk.StringVar(), "view": tk.StringVar(),
+                           "skin": tk.StringVar(value=SKIN)}
         mv = self._menu_vars
 
         def view_marks():
@@ -2638,7 +2880,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
              lambda: self._set_workspace(self._WORKSPACES[3]), always),
             None,
         ]
-        for tab in ("Crop", "Resize", "Effects", "Subtitles", "Intro"):
+        for tab in ("Crop", "Resize", "Effects", "Subtitles"):
             view_items.append(("radio", f"{tab} Tab", mv["tab"], tab, "", video_ws(tab=tab), always))
         view_items.append(None)
         for number, view in ((1, "Original"), (2, "Result"), (3, "Split")):
@@ -2651,6 +2893,9 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             ("check", "Show Log", self._log_visible, self._place_log_saved, always),
             None,
             ("Full Screen", "F11", self._toggle_fullscreen, always),
+            None,
+            *(("radio", f"Skin: {name}", mv["skin"], name, "", lambda n=name: self._choose_skin(n), always)
+              for name in SKINS),
         ]
         add_menu("View", fill(self._dark_menu(), view_items, extra=view_marks), "v")
 
@@ -3758,22 +4003,13 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         "The \"Sound range\" line under the graph is the loud-to-quiet range in LU, measured the EBU "
         "way: before (the original) and after (with your settings: the Compressor narrows it). The "
         "Compressor preset it suggests goes by the original's (Use the suggestion sets it):\n\n"
-        "  - Under 10 LU: already evenly balanced. Compressor Off, so it isn't squeezed again; the target "
-        "sets the level.\n"
-        "  - 10 to 18 LU: a normal film mix. Gentle film.\n"
-        "  - Over 18 LU: wide (quiet talk, loud effects). Night.\n"
-        "If the Target loudness is still Original level, the suggestion includes -20 LUFS too.\n\n"
-        "A quiet film is allowed for: if the suggested preset would need more than 7 dB of makeup to "
-        "reach the target, the suggestion adds Starting point Loudness Compression, which brings the "
-        "film up to the target first, so the makeup doesn't lift the background noise and the limiter "
-        "doesn't have to crush every loud moment. An evenly balanced film that's just quiet is given a "
-        "plain boost instead: Compressor Off, target -23 LUFS (the broadcast level), and the TV's volume "
-        "does the rest. Nothing is squeezed, and the peaks keep room under the limiter. A plain boost "
-        "lifts the dialogue and any background hiss together, as the TV's volume would, so the hiss is "
-        "no worse next to the dialogue; only compression lifts the quiet sounds (where hiss lives) more.\n\n"
-        "After Loudness Compression the film already sits at the target, so Night (and often Gentle film) "
-        "would turn it down a long way, and need more than 7 dB of makeup. Then the suggestion is Dialogue "
-        "lift instead (-24 dB at 2:1): dialogue and quiet scenes come up, loud ones hardly move.\n\n"
+        "  - Under 10 LU: already evenly balanced. Compressor Off.\n"
+        "  - 10 LU and over: Dialogue lift (-24 dB at 2:1): dialogue and quiet scenes come up, loud "
+        "ones hardly move.\n"
+        "Every suggestion also sets Target loudness -20 LUFS and Starting point Loudness Compression, "
+        "which brings the film up to the target before any Compressor. After that, Gentle film or "
+        "Night would turn it down a long way and need more than 7 dB of makeup, so they are not "
+        "suggested; you can still choose them yourself.\n\n"
         "A 5.1 film kept as 5.1 is mixed down to stereo by the TV, and then plays about 3 dB under the "
         "target and less evenly. So for a film with more than two channels the suggestion adds Stereo "
         "Downmix, which mixes it down before the loudness is set.\n\n"
@@ -4230,7 +4466,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
     # sit beside the picture in both (Adrian's mock-ups, 15 Nov 2026; it was 540). The
     # Audio Workspace's Compressor panel keeps 540.
     _TOOLS_WIDTH = 400
-    _AUDIO_TOOLS_WIDTH = 540
+    _AUDIO_TOOLS_WIDTH = 438
     _MIN_WIDTH = 1490           # the narrowest the window may be (see __init__)
     _LOG_HEIGHT = 150
     _CROP_STEP = 2              # pixels trimmed from EACH side per arrow tap (keeps sizes even)
@@ -4319,6 +4555,10 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         # hand with the Makeup slider (Adrian, 25 Oct 2026: back after the 23 Oct streamlining).
         "comp_auto": True, "comp_makeup": 0.0,                       # dB, 0 to +24 in half steps
         "sound_model": 2,  # 2: the streamlined sound settings (23 Oct 2026); older files are converted
+        # The Crackle Cleaner (JJ's Crackle Cleaner engine, in Freddy from v4.2): off to start with.
+        "crackle_on": False, "crackle": 8, "crackle_hiss": 8,        # 0-10, as in the Crackle Cleaner
+        "crackle_bass": 0, "crackle_body": 0,                        # 0-12 dB
+        "crackle_side": True,       # one side silent: copy the good side to both ears (when Freddy finds one)
         "channels": "Original Layout",
         "audio_codec": "AAC (Server Storage)",
         "subtitle_tracks": None,                    # None = all subtitle tracks, else the 0:s:N kept
@@ -4329,15 +4569,6 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         # The Subtitle Band (11 Nov 2026, from the Subtitle Toolbox): a textured band under
         # the picture for the subtitles to sit in, so they don't cover a wide film's picture.
         "subtitle_band": False,
-        # The Scrolling Intro (25 Nov 2026): text rolling up over black, or over a dimmed picture, before
-        # the film starts. The words are kept in the settings themselves, so a project is complete.
-        "intro_on": False,
-        "intro_text": "", "intro_text_name": "",   # the words, and the file they came from
-        "intro_bg": False, "intro_image": "",      # False: black; True: the picture (a path)
-        "intro_dim": 50,        # percent: how far the picture is darkened
-        "intro_speed": 58,      # tenths of a percent of the picture's height, per second
-        "intro_size": 49,       # tenths of a percent of the picture's height (the letters' height)
-        "intro_start": 1.0,     # seconds on the empty background before the words appear
     }
     # What each Reset button puts back.
     _RESET_GROUPS = {
@@ -4349,9 +4580,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         "audio": ("audio", "volume", "audio_track", "loudness_mode", "loudness_target",
                   "channels", "audio_codec", "comp_preset", "comp_threshold", "comp_ratio", "comp_knee",
                   "comp_attack", "comp_release", "comp_detection", "comp_auto", "comp_makeup"),
+        "crackle": ("crackle", "crackle_hiss", "crackle_bass", "crackle_body", "crackle_side"),
         "subtitles": ("subtitle_tracks", "subtitle_files", "subtitle_band"),
-        "intro": ("intro_on", "intro_text", "intro_text_name", "intro_bg", "intro_image", "intro_dim",
-                  "intro_speed", "intro_size", "intro_start"),
         "trim": ("start", "end"),
     }
 
@@ -4584,7 +4814,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
 
         # The workspace tabs, above both sides: a workspace is the whole width (Adrian,
         # 23 Oct 2026). Video: the preview and the five tool tabs. Audio: the Audio
-        # Workspace and, on the right, the Compressor controls. Colour (15 Nov 2026):
+        # Workspace and, on the right, the Crackle Cleaner and processing chain. Colour (15 Nov 2026):
         # the same preview and, on the right, the Scopes over the colour sliders.
         bar = Row(parent, fg_color="transparent")
         bar.pack(fill="x")
@@ -4601,8 +4831,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         self._ui["workspace"].pack(side="left", anchor="s")
         self._build_save_strip(bar)
         # One card for the whole workspace, its right-hand panel (the tool tabs or the
-        # Compressor controls) and the log locked inside it (Adrian, 23 Oct 2026).
-        workspace = ctk.CTkFrame(parent, fg_color=CARD, border_width=1, border_color=BORDER, corner_radius=14)
+        # right-hand cards) and the log locked inside it (Adrian, 23 Oct 2026).
+        workspace = ctk.CTkFrame(parent, fg_color=WELL, border_width=1, border_color=BORDER, corner_radius=14)
         workspace.pack(fill="both", expand=True)
         # Until a project is chosen, none of this is shown: just the plain background, with a
         # quiet line saying how to open one (_show_workspaces; Adrian, 15 Nov 2026).
@@ -4616,9 +4846,11 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         self._side = side
         side.pack_propagate(False)
         # The Audio Workspace's right-hand panel (shown instead of the tool tabs).
-        self._audio_side = ctk.CTkFrame(side, fg_color=CARD, border_width=1, border_color=BORDER, corner_radius=14)
+        self._audio_side = ctk.CTkFrame(side, fg_color=WELL, border_width=1, border_color=BORDER, corner_radius=14)
         self._audio_side_body = Row(self._audio_side, fg_color="transparent")
-        self._audio_side_body.pack(fill="both", expand=True, padx=12, pady=12)
+        # Nothing added left or below, so the Compressor card has the same gap on both sides and the
+        # Processing chain card ends level with it (Adrian, 22 Dec 2026).
+        self._audio_side_body.pack(fill="both", expand=True, padx=(1, 12), pady=(10, 1))
         self._build_save_side(side)  # first: it makes the export settings the rest reads
         self._build_preview_card(main)
         self._build_tools(side)
@@ -5060,7 +5292,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         # The Colour Workspace has no log: the Scopes and the sliders need the height
         # (15 Nov 2026, Adrian).
         if self._log_visible.get() and not getattr(self, "_workspace_colour", False):
-            # In the Audio Workspace the log takes the height the Compressor controls leave
+            # In the Audio Workspace the log takes the height the right-hand cards leave
             # (Adrian, 23 Oct 2026); in the Video Workspace the tool tabs have it.
             tall = getattr(self, "_workspace_audio", False)  # (in SAVE the panel above takes the height)
             # In SAVE the log is a little shorter, so Where, How and What will be done fit
@@ -5418,7 +5650,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         """The Audio Workspace (Adrian's mockup, 23 Oct 2026): everything to do with
         the sound in one place, instead of the crowded Audio tab and a floating
         Inspector window. The Audio Inspector across the top; under it the Sound
-        settings, the Compressor's curve and VU meter, and the Compressor's controls."""
+        settings and the Compressor (curve, VU meter and controls); on the right the Crackle
+        Cleaner and the processing chain."""
         # Laid out so nothing has to scroll (Adrian, 23 Oct 2026). On the right the
         # Compressor, only as wide as it needs, from the top to the bottom; on the left,
         # in all the width it leaves, the Inspector, and under it the Sound and Loudness
@@ -5426,7 +5659,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         grid = Row(parent, fg_color="transparent")
         grid.pack(fill="x")
         grid.grid_columnconfigure(0, weight=1)
-        grid.grid_columnconfigure(1, minsize=round(398 * self._px))  # the Compressor 1.3 times as wide (Adrian)
+        grid.grid_columnconfigure(1, minsize=round(410 * self._px))  # the Compressor 1.3 times as wide (Adrian)
         left = Row(grid, fg_color="transparent")
         left.grid(row=0, column=0, sticky="nsew")
         self._audio_left = left
@@ -5441,14 +5674,40 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
 
         self._build_inspector(left)
         under.pack(fill="x")
-        # The Compressor's controls are in the right-hand panel, where the tool tabs are in the
-        # Video Workspace (Adrian, 23 Oct 2026); the curve and the meter stay here.
-        self._build_comp_panel(cell(grid, 1), self._audio_side_body)
+        # The right-hand panel, where the tool tabs are in the Video Workspace: the Crackle
+        # Cleaner and, under it, the processing chain (Adrian, 22 Dec 2026).
+        comp_cell = cell(grid, 1)
+        comp_cell.grid_configure(padx=(18, 0))  # as far from the graph as from the Crackle Cleaner
+        self._build_comp_panel(comp_cell)
+        self._build_crackle_card(self._audio_side_body)
+        self._build_chain_card(self._audio_side_body)
+        self._ui["comp_chain"].master.master.pack_configure(pady=0)
+        for box in (self._ui["comp_box"].master, self._ui["crackle_note"].master.master,
+                    self._ui["comp_chain"].master.master):
+            box.bind("<Configure>", lambda _e: self._fit_audio_cards_soon(), add="+")
         self._build_sound_panel(cell(under, 0), cell(under, 1))
         # Panels side by side the same height (Adrian, 23 Oct 2026): the Compressor as tall as
         # the Inspector, Sound and Loudness together, Sound as tall as Loudness.
         for box in (self._ui["comp_box"].master, self._ui["sound_box"], self._ui["loudness_target"].master.master):
             box.pack_configure(fill="both", expand=True)
+
+    def _fit_audio_cards_soon(self):
+        if not self.__dict__.get("_fit_cards_job"):
+            self.__dict__["_fit_cards_job"] = self.after(30, self._fit_audio_cards)
+
+    def _fit_audio_cards(self):
+        """End the Processing chain card level with the Compressor card: the Crackle Cleaner card
+        above it takes up whatever height is over (its status lines then fit without moving much)."""
+        self.__dict__["_fit_cards_job"] = None
+        comp, chain = self._ui["comp_box"].master, self._ui["comp_chain"].master.master
+        space = self._ui["crackle_space"]
+        if not (comp.winfo_ismapped() and chain.winfo_ismapped()):
+            return
+        canvas = self._audio_ws._parent_canvas
+        bottom = min(comp.winfo_rooty() + comp.winfo_height(), canvas.winfo_rooty() + canvas.winfo_height())
+        height = max(1, space.winfo_height() + bottom - (chain.winfo_rooty() + chain.winfo_height()))
+        if abs(height - space.winfo_height()) > 1:
+            space.configure(height=height / space._scale)
 
     def _build_sound_panel(self, parent, loudness_parent):
         """The sound in two panels side by side (Adrian, 23 Oct 2026, so the Audio
@@ -5494,7 +5753,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         step("2   Target loudness")
         self._ui["loudness_target"] = ctk.CTkOptionMenu(
             loud, values=list(self._LOUDNESS_OPTIONS), width=260, dynamic_resizing=False,
-            command=lambda v: self._set_choice("loudness_target", v))
+            command=self._choose_loudness_target)
         self._ui["loudness_target"].pack(anchor="w")
         CTkToolTip(self._ui["loudness_target"], "How loud the finished sound is. Freddy works out the gain that "
                                                 "gets it there (after the starting point and the Compressor), "
@@ -6056,11 +6315,12 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         after the sound settings, with the centre (dialogue) channel in a lane of
         its own. It measures at full speed while it's showing, gently otherwise."""
         px = self._px
-        box = ctk.CTkFrame(parent, fg_color=INSET, corner_radius=10, border_width=1, border_color=BORDER)
+        box = ctk.CTkFrame(parent, fg_color=FACE, corner_radius=10, border_width=1, border_color=RIM)
         box.pack(fill="x", padx=(0, 4), pady=(0, 10))  # the same gap under it as the panels beside it
         self._insp_box = box
+        self._skin_trim(box)
         head = Row(box, fg_color="transparent")
-        head.pack(fill="x", padx=12, pady=(6, 2))
+        head.pack(fill="x", padx=18 if SKIN != "Navy" else 12, pady=(10 if SKIN != "Navy" else 6, 2))
         title = LightLabel(head, text="", font=ctk.CTkFont(size=13, weight="bold"), anchor="w")
         title.pack(side="left")
         self._make_info_icon(head, "Audio Inspector - How to read the graph", self._INSPECTOR_INFO,
@@ -7004,16 +7264,9 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         the line shows what the settings (the Compressor above all) do to it
         (Adrian, 28 Oct 2026); the suggestion goes by the original's. The suggestion is a
         Compressor preset: Off for a film that's already balanced (so it isn't
-        squeezed again), Gentle film for a normal mix, Night for a wide one;
-        and -20 LUFS (Adrian's usual) if the target is still the original level.
-        A quiet film is allowed for: if the preset on its own would need more
-        makeup than _MAKEUP_TIP_DB to reach the target, the suggestion adds
-        Starting point Loudness Compression, which brings the film up to the
-        target first (the makeup lifts the background noise too, and the
-        limiter then crushes every loud moment: Adrian, 25 Oct 2026, a film at
-        -27.6 LUFS with Gentle film alone needed +13 dB and sounded harsh). A
-        balanced film isn't given Loudness Compression (it would squeeze it
-        again): a plain boost to -23 LUFS instead, the TV's volume doing the rest.
+        squeezed again), Gentle film for a normal mix, Night for a wide one.
+        In every case it also has -20 LUFS with Starting point Loudness
+        Compression (Adrian, 22 Dec 2026: that is always the goal).
         The Use the suggestion button sets it.
         `silent`: the side of a stereo track with no sound ("left" or "right"),
         which adds Mono from the other side."""
@@ -7024,7 +7277,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         spread = self._loudness_range(main) if main.get("bins") else None
         if spread is None:
             if mono and orig:
-                return f"{silent.upper()} CHANNEL SILENT. Suggested: {mono}.", {"channels": mono}
+                return (f"{silent.upper()} CHANNEL SILENT. Suggested: {mono}, Loudness Compression, target -20 LUFS.",
+                        dict(self._SUGGESTED_LOUDNESS, channels=mono))
             return "", None
         spread = round(spread)  # judged on the number shown
         if spread > self._WIDE_RANGE:
@@ -7032,48 +7286,18 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         elif spread > self._BALANCED_RANGE:
             kind, preset = "a normal film mix", "Gentle film"
         else:
-            kind, preset = "already evenly balanced, so it needn't be squeezed", self._COMP_OFF
-        suggestion = {"comp_preset": preset}
-        target = self._loudness_target_db()
-        if target is None:
-            suggestion["loudness_target"] = "-20 LUFS  (Custom Accentuation)"
-            target = -20.0
-        level = main.get("integrated")
-        if level is not None and mono:
-            level += 3.0  # the same sound from two speakers measures 3 dB louder than from one
-        if level is not None and self._ed["loudness_mode"] == "Off":
-            # The makeup this preset would need, from its curve at the film's average (plus
-            # _COMP_INSTANT_DB with a Compressor, which reacts to the instant level).
-            after = level
-            if preset in self._COMP_PRESETS:
-                after = self._comp_curve(level, self._COMP_PRESETS[preset]) - self._COMP_INSTANT_DB
-            if target - after > self._MAKEUP_TIP_DB:
-                shown = main["integrated"]  # as the Loudness line above gives it, without the Mono 3 dB
-                kind += f", but quiet ({shown:.1f} LUFS)" if level < -25 else f", at {shown:.1f} LUFS"
-                if preset in self._COMP_PRESETS:
-                    suggestion["loudness_mode"] = "Loudness Compression"
-                elif target >= -23:
-                    # Balanced already, just quiet: a plain boost, to the broadcast level
-                    # (-23) rather than all the way to -20, and the TV's volume does the
-                    # rest. Nothing is squeezed, and the peaks keep their room under the
-                    # limiter (My Fair Lady, -31.5 LUFS, range 7 LU: +8.5 dB, peaks at
-                    # -3.3 dB; Adrian, 28 Oct 2026).
-                    suggestion["loudness_target"] = "-23 LUFS  (Broadcast / EBU R128)"
-                    kind += ": a plain boost is all it needs, and the TV's volume does the rest"
+            kind, preset = "already evenly balanced, so it needs no Compressor", self._COMP_OFF
+        suggestion = dict(self._SUGGESTED_LOUDNESS, comp_preset=preset)
+        target = -20.0
         # After Loudness Compression the film sits at the target, so Night (and often Gentle
         # film) turns it down so far that the makeup is large: on Groundhog Day, +15 and +8 dB.
         # Then Dialogue lift instead (Adrian, 25 Oct 2026). The makeup is the curve's at the
         # target plus _COMP_INSTANT_DB, within about 1 dB of what was measured on two films.
-        starting = suggestion.get("loudness_mode", self._ed["loudness_mode"])
-        if starting == "Loudness Compression" and preset in ("Night", "Gentle film"):
+        if preset in ("Night", "Gentle film"):
             need = target - self._comp_curve(target, self._COMP_PRESETS[preset]) + self._COMP_INSTANT_DB
             if need > self._MAKEUP_TIP_DB:
                 preset = suggestion["comp_preset"] = "Dialogue lift"
-        words = f"Compressor {preset}"
-        if "loudness_mode" in suggestion:
-            words = f"Loudness Compression, then {words}"
-        if "loudness_target" in suggestion:
-            words += ", target " + suggestion["loudness_target"].split("  ")[0]
+        words = f"Loudness Compression, then Compressor {preset}, target -20 LUFS"
         surround = self._surround_channels()
         if surround and self._ed["channels"] == "Original Layout":
             # Kept as 5.1, a stereo TV mixes it down itself: on Mrs Harris and The Ghost
@@ -7092,6 +7316,10 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         if mono:
             head = f"{silent.upper()} CHANNEL SILENT. {head}"
         return f"{head}. The original is {kind}. Suggested: {words}.", suggestion
+
+    # What every suggestion includes.
+    _SUGGESTED_LOUDNESS = {"loudness_target": "-20 LUFS  (Custom Accentuation)",
+                           "loudness_mode": "Loudness Compression"}
 
     _SILENT_GAP = 30  # dB: no real stereo film has one side this much quieter than the other all through
 
@@ -7212,7 +7440,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         """The Colour Workspace's right-hand panel: the colour sliders (the old Colour
         tab), which scroll on their own. Shown instead of the tool tabs (_set_workspace).
         The Scopes are beside the picture (_build_preview_card)."""
-        side = ctk.CTkFrame(parent, fg_color=CARD, border_width=1, border_color=BORDER, corner_radius=14)
+        side = ctk.CTkFrame(parent, fg_color=WELL, border_width=1, border_color=BORDER, corner_radius=14)
         self._colour_side = side
         scroll = ctk.CTkScrollableFrame(side, fg_color="transparent")
         scroll.pack(fill="both", expand=True, padx=(10, 4), pady=10)
@@ -7233,7 +7461,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         in a column beside the picture (Colour Workspace), updated as the sliders move.
         The traces take the column's height: the parade a little more of it."""
         px = self._px
-        box = ctk.CTkFrame(parent, fg_color=INSET, corner_radius=10, border_width=1, border_color=BORDER)
+        box = ctk.CTkFrame(parent, fg_color=FACE, corner_radius=10, border_width=1, border_color=RIM)
         box.pack(fill="both", expand=True)
         body = Row(box, fg_color="transparent")
         body.pack(fill="both", expand=True, padx=8, pady=(6, 8))
@@ -7742,6 +7970,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         if not duration or self._frame is None or not self._ffmpeg_path or self._operation_running:
             return
         self._stop_playback(grab=False)
+        self._crackle_stop()  # the Crackle Cleaner's clip would play under it
         start, end = self._trim_range()
         if seconds < start or seconds >= end - 0.1:  # before Set Start, or at/after Set End
             seconds = start
@@ -7789,13 +8018,26 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             if afilters:
                 sound_cmd += ["-af", ",".join(afilters)]
             sound_cmd += ["-ac", "2", "-ar", str(SoundStream.RATE), "-f", "s16le", "-"]
+            feed = self._crackle_live(seconds, length) if self._crackle_active() else None
             try:
-                sound = SoundStream(sound_cmd)
+                if feed is not None:  # the Crackle Cleaner is On: the sound comes from it, cleaned just ahead
+                    feed_info, feed_obj = feed
+                    sound_cmd = [self._ffmpeg_path, "-hide_banner", "-v", "error", "-probesize", "4096",
+                                 "-analyzeduration", "0", "-f", "f32le", "-ar", str(feed_info["rate"]),
+                                 "-ac", str(feed_info["channels"]), "-i", f"tcp://127.0.0.1:{feed_obj.port}",
+                                 "-t", f"{length:.3f}", "-map", "0:a:0", "-vn", "-sn", "-dn"]
+                    front = [f for f in (crackle.hiss_filter(self._ed["crackle_hiss"], feed_info["rate"]),
+                                         crackle.tone_filter(self._ed["crackle_bass"], self._ed["crackle_body"])) if f]
+                    sound_cmd += ["-af", ",".join(front + afilters),
+                                  "-ac", "2", "-ar", str(SoundStream.RATE), "-f", "s16le", "-"]
+                    sound = CleanedSoundStream(sound_cmd, feed_obj)
+                else:
+                    sound = SoundStream(sound_cmd)
             except Exception:
                 sound = None
         play = {"start": seconds, "length": length, "sound_settings": settings if sound is not None else {},
                 "fps": fps, "size": (w, h), "denoise": strength, "picture": picture, "path": path,
-                "stop": False, "video": None, "sound": sound,
+                "stop": False, "video": None, "sound": sound, "crackle_key": self._crackle_live_key(),
                 "clock0": None, "anchor": None, "index": 0}
         self._play = play
         self._ui["play_btn"].configure(text="❚❚  Pause")
@@ -8010,7 +8252,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
 
     def _build_tools(self, parent):
         tabs = ctk.CTkTabview(
-            parent, fg_color=CARD, border_width=1, border_color=BORDER, corner_radius=14,
+            parent, fg_color=WELL, border_width=1, border_color=BORDER, corner_radius=14,
             segmented_button_fg_color=CARD_2, segmented_button_selected_color=BLUE,
             segmented_button_selected_hover_color=BLUE_HOVER,
             segmented_button_unselected_color=CARD_2, segmented_button_unselected_hover_color=HOVER,
@@ -8022,14 +8264,14 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         # 15 Nov 2026: Resize sat alone in its tab).
         for name, builder in (("Crop", self._build_crop_tab), ("Resize", self._build_stretch_tab),
                               ("Effects", self._build_effects_tab),
-                              ("Subtitles", self._build_subtitles_tab), ("Intro", self._build_intro_tab)):
+                              ("Subtitles", self._build_subtitles_tab)):
             tab = tabs.add(name)
             scroll = ctk.CTkScrollableFrame(tab, fg_color="transparent")
             scroll.pack(fill="both", expand=True)
             builder(scroll)
         saved = self._settings.get("tools_tab")
         saved = "Resize" if saved == "Stretch" else saved
-        if saved in ("Crop", "Resize", "Effects", "Subtitles", "Intro"):
+        if saved in ("Crop", "Resize", "Effects", "Subtitles"):
             tabs.set(saved)
 
     def _remember_tab(self):
@@ -8040,18 +8282,56 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
     def _section(self, parent, title, reset_group=None, reset_text="Reset"):
         """A titled inset box inside a tab, with an optional Reset button.
         Returns (title row, body)."""
-        box = ctk.CTkFrame(parent, fg_color=INSET, corner_radius=10, border_width=1, border_color=BORDER)
+        box = ctk.CTkFrame(parent, fg_color=FACE, corner_radius=10, border_width=1, border_color=RIM)
         box.pack(fill="x", pady=(0, 10), padx=(0, 4))
+        fancy = SKIN != "Navy"
+        self._skin_trim(box)
         top = Row(box, fg_color="transparent")
-        top.pack(fill="x", padx=12, pady=(8, 0))
-        LightLabel(top, text=title, anchor="w", font=ctk.CTkFont(size=14, weight="bold")).pack(side="left")
+        top.pack(fill="x", padx=18 if fancy else 12, pady=(10 if fancy else 8, 0))
+        LightLabel(top, text=title.upper() if fancy else title, anchor="w",
+                   font=ctk.CTkFont(size=13 if fancy else 14, weight="bold")).pack(side="left")
         if reset_group:
             ctk.CTkButton(top, text=reset_text, width=60 if reset_text == "Reset" else 84, height=24,
                           font=ctk.CTkFont(size=12),
                           command=lambda: self._reset(reset_group)).pack(side="right")
         body = Row(box, fg_color="transparent")
-        body.pack(fill="x", padx=12, pady=(6, 10))
+        body.pack(fill="x", padx=12, pady=(6, 14 if fancy else 10))
         return top, body
+
+    def _skin_trim(self, box):
+        """Gunmetal Blue: the card's face is a cut of the brushed metal, with Levels Magic's lit edge
+        and a screw in each corner (nothing in Navy)."""
+        if SKIN == "Navy":
+            return
+        scale = getattr(self, "_px", 1.0)
+        face = tk.Label(box, bd=0, highlightthickness=0, bg=FACE)
+        box.configure(border_width=0)  # the outline is painted on the face (paint_card), all the way round
+        face.place(x=0, y=0, relwidth=1, relheight=1)
+        face.bindtags((str(box),) + face.bindtags())
+
+        def show(photo, face=face):
+            face.configure(image=photo)
+            face.image = photo
+        metal.Metal.attach(box, "face", show, 0, lambda image: metal.paint_card(image, scale))
+
+    def _skin_background(self):
+        """Gunmetal Blue: the window behind the cards is brushed metal, not a flat colour."""
+        try:
+            self._skin_bg_photo = ImageTk.PhotoImage(metal.Metal.sheet(self, "frame"))
+            label = tk.Label(self, image=self._skin_bg_photo, bd=0, highlightthickness=0)
+            label.place(x=0, y=0)
+            label.lower()
+        except Exception:
+            pass
+
+    def _choose_skin(self, name):
+        """View > Skin: remembered now, used from the next start (the colours are fixed as Freddy starts)."""
+        if name == SKIN:
+            return
+        self._settings["skin"] = name
+        self._save_settings()
+        messagebox.showinfo("Skin", f"Freddy will look {name} the next time it starts.\n\n"
+                                    "Close Freddy and open it again to see it.")
 
     def _note(self, parent, text, colour=MUTED, wrap=None, **pack):
         label = LightLabel(parent, text=text, anchor="w", justify="left", text_color=colour,
@@ -8187,7 +8467,11 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         row.pack(fill="x", pady=(0, 1 if tight else 6))
         if marker:
             marker(row)
-        value = LightLabel(row, text="", width=56, anchor="e")
+        if LCD_BG:  # Gunmetal Blue: the figure sits in a blue LCD box
+            value = LightLabel(row, text="", width=56, height=22, anchor="e", fg_color=LCD_BG, text_color=LCD,
+                               font=ctk.CTkFont(family=MONO_FONT, size=12, weight="bold"))
+        else:
+            value = LightLabel(row, text="", width=56, anchor="e")
         value.pack(side="right")
         if curve:
             self._slider_curve[key] = (low, high, curve)
@@ -8197,7 +8481,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             low_pos, high_pos = low, high
         slider = ctk.CTkSlider(
             row, from_=low_pos, to=high_pos, number_of_steps=steps or int(high - low), height=16,
-            fg_color=BORDER, progress_color=colour, button_color="#ffffff", button_hover_color=TEXT,
+            fg_color=BORDER, progress_color=colour, button_color=KNOB, button_hover_color=TEXT,
             command=lambda v, k=key: self._on_slide(k, v),
         )
         slider.pack(side="left", fill="x", expand=True, padx=(6, 6))
@@ -8264,7 +8548,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             value = float(value) if force else self._curve_value(key, value)
             if value == int(value):
                 value = int(value)
-        elif key in ("fade_in", "fade_out", "comp_makeup", "intro_start"):
+        elif key in ("fade_in", "fade_out", "comp_makeup"):
             value = round(float(value) * 2) / 2
         elif key == "comp_ratio":
             value = round(float(value), 1)
@@ -8280,8 +8564,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         if key in self._COMP_KEYS:
             self._set_comp_value(key, value)  # the preset becomes Custom
             return
-        self._edit_changed(render=key not in ("volume", "comp_makeup", "intro_dim", "intro_speed", "intro_size",
-                                              "intro_start"))
+        self._edit_changed(render=key not in ("volume", "comp_makeup", "crackle", "crackle_hiss", "crackle_bass",
+                                              "crackle_body"))
 
     # Crop tab
 
@@ -8798,247 +9082,6 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         self._make_slider(body, "fade_out", "Fade out to black", 0, 5, steps=10, fmt=seconds)
         self._note(body, "The sound fades with the picture (it's re-encoded to AAC to do it).")
 
-    # Intro tab (25 Nov 2026: the Scrolling Intro has its own tab, after Subtitles)
-
-    def _build_intro_tab(self, tab):
-        small = ctk.CTkFont(size=12)
-        top, body = self._section(tab, "Scrolling Intro - (Optional)", reset_group="intro")
-        intro_info = ("This feature is useful to add some context to foreign language films.\n"
-                      "The intro will be added to the start of this movie when it is saved.\n"
-                      "This feature has its own preview window.\n"
-                      "The timing of any pre-subtitles will be adjusted automatically")
-        self._make_info_icon(top, "Scrolling Intro", intro_info, tip=intro_info).pack(side="right", padx=(0, 6))
-        self._ui["intro_var"] = tk.BooleanVar(value=False)
-        box = ctk.CTkCheckBox(body, text="Add a scrolling text intro before the film", variable=self._ui["intro_var"],
-                              checkbox_width=18, checkbox_height=18, font=small, command=self._toggle_intro)
-        box.pack(anchor="w")
-        CTkToolTip(box, "Words rolling up the picture, over black or a dimmed picture, before the film starts: "
-                        "a short note to introduce the story. The picture is re-encoded, and the film (with its "
-                        "sound and subtitles) starts after the intro")
-        row = Row(body, fg_color="transparent")
-        row.pack(fill="x", pady=(8, 0))
-        ctk.CTkButton(row, text="Choose Text File...", width=140, height=28, font=small,
-                      command=self._choose_intro_text).pack(side="left")
-        self._ui["intro_text_note"] = self._note(body, "", pady=(2, 0))
-        row = Row(body, fg_color="transparent")
-        row.pack(fill="x", pady=(8, 0))
-        LightLabel(row, text="Background:", anchor="w", font=small).pack(side="left")
-        self._ui["intro_bg_seg"] = ctk.CTkSegmentedButton(row, values=["Black", "Picture"], width=130,
-                                                          command=self._set_intro_background)
-        self._ui["intro_bg_seg"].pack(side="left", padx=(8, 0))
-        ctk.CTkButton(row, text="Choose Picture...", width=130, height=28, font=small,
-                      command=self._choose_intro_picture).pack(side="left", padx=(8, 0))
-        self._ui["intro_image_note"] = self._note(body, "", pady=(2, 8))
-        self._make_slider(body, "intro_dim", "Dim the picture", 0, 90, steps=18,
-                          fmt=lambda v: f"{v}%" if v else "None")
-        self._make_slider(body, "intro_speed", "Speed of the text", 20, 150, steps=26,
-                          fmt=lambda v: f"{v / 10:.1f}")
-        self._make_slider(body, "intro_size", "Size of the letters", 25, 100, steps=15,
-                          fmt=lambda v: f"{v / 10:.1f}")
-        self._make_slider(body, "intro_start", "Wait before the text begins", 0, 10, steps=20,
-                          fmt=lambda v: f"{v:.1f} s" if v else "None")
-        self._ui["intro_note"] = self._note(body, "")
-        ctk.CTkButton(body, text="Preview the Intro", width=140, height=28, font=small,
-                      command=self._preview_intro).pack(anchor="w", pady=(8, 0))
-
-    def _toggle_intro(self):
-        self._ed["intro_on"] = bool(self._ui["intro_var"].get())
-        if self._ed["intro_on"] and not self._ed["intro_text"].strip():
-            self._choose_intro_text()
-            if not self._ed["intro_text"].strip():
-                self._ed["intro_on"] = False
-                self._ui["intro_var"].set(False)
-        self._edit_changed(render=False)
-
-    def _choose_intro_text(self):
-        folder = os.path.dirname(self._vid["path"]) if self._vid.get("path") else None
-        path = filedialog.askopenfilename(parent=self, title="Choose the intro's text file", initialdir=folder,
-                                          filetypes=[("Text files", "*.txt"), ("All files", "*.*")])
-        if not path:
-            return
-        try:
-            with open(path, "rb") as fh:
-                raw = fh.read(200_000)
-        except OSError as exc:
-            messagebox.showerror("Scrolling Intro", f"That file couldn't be read:\n\n{exc}", parent=self)
-            return
-        for charset in ("utf-8-sig", "cp1252"):
-            try:
-                text = raw.decode(charset)
-                break
-            except UnicodeDecodeError:
-                continue
-        text = text.replace("\r\n", "\n").replace("\r", "\n")[:20000]
-        if not text.strip():
-            messagebox.showinfo("Scrolling Intro", "That file has no words in it.", parent=self)
-            return
-        self._ed["intro_text"], self._ed["intro_text_name"] = text, os.path.basename(path)
-        self._ed["intro_on"] = True
-        self._ui["intro_var"].set(True)
-        self._edit_changed(render=False)
-
-    def _choose_intro_picture(self):
-        folder = os.path.dirname(self._ed["intro_image"] or self._vid.get("path") or "") or None
-        path = filedialog.askopenfilename(
-            parent=self, title="Choose the intro's background picture", initialdir=folder,
-            filetypes=[("Pictures", "*.png *.jpg *.jpeg *.bmp *.webp"), ("All files", "*.*")])
-        if not path:
-            return
-        try:
-            with PilImage.open(path) as probe:
-                probe.verify()
-        except Exception:
-            messagebox.showerror("Scrolling Intro", "That file isn't a picture Freddy can read.", parent=self)
-            return
-        self._ed["intro_image"], self._ed["intro_bg"] = path, True
-        self._ui["intro_bg_seg"].set("Picture")
-        self._edit_changed(render=False)
-
-    def _set_intro_background(self, value):
-        if value == "Picture" and not self._ed["intro_image"]:
-            self._choose_intro_picture()
-            if not self._ed["intro_image"]:
-                self._ui["intro_bg_seg"].set("Black")
-            return
-        self._ed["intro_bg"] = value == "Picture"
-        self._edit_changed(render=False)
-
-    def _update_intro_note(self):
-        e, w = self._ed, self._ui
-        if "intro_note" not in w:
-            return
-        name = e["intro_text_name"]
-        lines = len([ln for ln in e["intro_text"].split("\n") if ln.strip()])
-        bold = ctk.CTkFont(size=12, weight="bold")
-        has_text = bool(e["intro_text"].strip())
-        w["intro_text_note"].configure(
-            text=f"{name}  ({lines} lines)" if has_text else "No text chosen yet",
-            text_color=GREEN if has_text else ORANGE, font=bold)
-        image = e["intro_image"]
-        found = bool(image) and os.path.isfile(image)
-        w["intro_image_note"].configure(
-            text=(os.path.basename(image) + ("" if found else "  (not found: the background is black)"))
-            if image else "No picture chosen yet",
-            text_color=GREEN if found else ORANGE if not image else AMBER, font=bold)
-        if not (e["intro_on"] and self._vid.get("src") and e["intro_text"].strip()):
-            w["intro_note"].configure(
-                text="Tick it to roll the text up the picture before the film starts. "
-                     "The picture is re-encoded, and the sound and subtitles start with the film.", text_color=MUTED)
-            self._intro_preview_changed()
-            return
-        crawl = self._intro_numbers()[4]
-        lead = self._intro_seconds()
-        text = (f"The intro lasts {self._duration_words(lead)}: the words take {crawl:.0f} s to cross. "
-                "It fades in and out (1 s each). The film, its sound and its subtitles start after it. "
-                "Chapter marks aren't kept. "
-                "The picture is re-encoded.")
-        if e["intro_bg"] and not (e["intro_image"] and os.path.isfile(e["intro_image"])):
-            text += "\n⚠ The background picture isn't there, so the intro is on black."
-        w["intro_note"].configure(text=text, text_color=TEXT)
-        self._intro_preview_changed()
-
-    def _preview_intro(self):
-        """A small window that plays the intro at its real speed, as the saved film will have it. It
-        stays in step with the controls: any change (speed, size, dimming, picture, words...) shows at
-        once, and a finished crawl plays again."""
-        win = getattr(self, "_intro_preview", None)
-        if win and win["win"].winfo_exists():
-            win["win"].lift()
-            self._intro_preview_changed()
-            return
-        if not self._vid.get("src"):
-            messagebox.showinfo("Scrolling Intro", "Open the video first.", parent=self)
-            return
-        if not self._ed["intro_text"].strip():
-            self._choose_intro_text()
-            if not self._ed["intro_text"].strip():
-                return
-        top = ctk.CTkToplevel(self)
-        top.title("Preview the Intro")
-        top.transient(self)
-        pw = min(760, self.winfo_screenwidth() - 200)
-        canvas = tk.Canvas(top, width=pw, height=pw // 2, bg="black", highlightthickness=0)
-        canvas.pack(padx=10, pady=(10, 4))
-        clock = LightLabel(top, text="", text_color=MUTED, font=ctk.CTkFont(size=12))
-        clock.pack()
-        state = {"win": top, "canvas": canvas, "clock": clock, "pw": pw, "t0": time.perf_counter(),
-                 "after": None, "key": None, "item": canvas.create_image(0, 0, anchor="nw"), "photo": None,
-                 "done": False}
-        self._intro_preview = state
-
-        def close():
-            if state["after"]:
-                top.after_cancel(state["after"])
-            self._intro_preview = None
-            top.destroy()
-
-        row = Row(top, fg_color="transparent")
-        row.pack(pady=(4, 10))
-        ctk.CTkButton(row, text="Play Again", width=100, command=self._intro_preview_restart).pack(side="left", padx=4)
-        ctk.CTkButton(row, text="Close", width=100, command=close).pack(side="left", padx=4)
-        top.protocol("WM_DELETE_WINDOW", close)
-        self._intro_preview_frame()
-
-    def _intro_preview_restart(self):
-        st = getattr(self, "_intro_preview", None)
-        if not st:
-            return
-        if st["after"]:
-            st["win"].after_cancel(st["after"])
-            st["after"] = None
-        st["t0"], st["done"] = time.perf_counter(), False
-        self._intro_preview_frame()
-
-    def _intro_preview_changed(self):
-        """A control has changed: the preview window (if open) follows. It keeps its place in the
-        crawl, or plays again if it had finished."""
-        st = getattr(self, "_intro_preview", None)
-        if not st or not st["win"].winfo_exists():
-            return
-        if not (self._vid.get("src") and self._ed["intro_text"].strip()):
-            return
-        if st["done"]:
-            self._intro_preview_restart()
-        elif st["after"] is None:
-            self._intro_preview_frame()
-
-    def _intro_preview_frame(self):
-        st = self._intro_preview
-        if not st or not st["win"].winfo_exists():
-            return
-        st["after"] = None
-        e = self._ed
-        ow, oh, text, speed, _crawl = self._intro_numbers()
-        lead = self._intro_seconds()
-        pw = st["pw"]
-        k = pw / ow
-        ph = max(2, round(oh * k))
-        key = (e["intro_text"], e["intro_size"], e["intro_bg"], e["intro_image"], e["intro_dim"], ow, oh)
-        if key != st["key"]:  # words, size, picture or dimming changed: draw them again
-            bg = self._intro_bg_image(ow, oh)
-            st["base"] = (bg or PilImage.new("RGB", (ow, oh), (0, 0, 0))).resize((pw, ph), PilImage.LANCZOS)
-            st["words"] = text.resize((pw, max(1, round(text.height * k))), PilImage.LANCZOS)
-            st["canvas"].configure(width=pw, height=ph)
-            st["key"] = key
-        t = time.perf_counter() - st["t0"]
-        img = st["base"].copy()
-        y = round((oh - (t - e["intro_start"]) * speed) * k)
-        if y < ph and t < lead:
-            img.paste(st["words"], (0, y), st["words"])
-        fade = self._INTRO_FADE  # the same fade in and out as the saved intro
-        level = max(0.0, min(1.0, t / fade, (lead - t) / fade))
-        if level < 1.0:
-            img = PilImage.blend(PilImage.new("RGB", img.size, (0, 0, 0)), img.convert("RGB"), level)
-        st["photo"] = ImageTk.PhotoImage(img)
-        st["canvas"].itemconfigure(st["item"], image=st["photo"])
-        if t >= lead:
-            st["done"] = True
-            st["clock"].configure(text=f"The film starts here ({lead:.0f} s)")
-            return
-        st["done"] = False
-        st["clock"].configure(text=f"{t:.0f} s of {lead:.0f} s")
-        st["after"] = st["win"].after(40, self._intro_preview_frame)
-
     def _set_rotate(self, value):
         self._ed["rotate"] = self._ROTATIONS[value]
         self._edit_changed()
@@ -9053,11 +9096,11 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
 
     _COMP_FLOOR = -60  # the graph runs from here to 0 dB, both ways
 
-    def _build_comp_panel(self, graph_parent, controls_parent):
-        """The Compressor in the Audio Workspace: its curve and the VU meter in one
-        panel, its controls in the next. Always shown; a note says when it's not in use."""
+    def _build_comp_panel(self, parent):
+        """The Compressor in the Audio Workspace: its curve, the VU meter and its
+        controls in one card. Always shown; a note says when it's not in use."""
         small = ctk.CTkFont(size=12)
-        head, box = self._section(graph_parent, "4   Compressor")
+        head, box = self._section(parent, "4   Compressor")
         self._ui["comp_box"] = box
         self._ui["comp_preset"] = ctk.CTkOptionMenu(
             head, values=[self._COMP_OFF] + list(self._COMP_PRESETS) + [self._COMP_CUSTOM], width=169, font=small,
@@ -9068,9 +9111,10 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
                                               height=18)
         self._ui["comp_state"].pack(fill="x", pady=(0, 2))  # always there (empty or not), so nothing moves
 
-        # 255 tall and 221 wide (Adrian, 23 Oct 2026: 1.5 times as tall, then 1.3 times as
+        # Was 255 tall and 221 wide (Adrian, 23 Oct 2026: 1.5 times as tall, then 1.3 times as
         # wide, as the panel runs down to the bottom now), the VU meter beside it as tall.
-        size, tall = round(221 * self._px), round(255 * self._px)
+        # 220 tall from 22 Dec 2026: with the sliders under it, 255 made the workspace scroll.
+        size, tall = round(221 * self._px), round(220 * self._px)
         graph_row = Row(box, fg_color="transparent")
         graph_row.pack(pady=(2, 0))
         self._ui["comp_graph_row"] = graph_row
@@ -9084,36 +9128,22 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
                            "threshold the sound is unchanged; above it, it's turned down by the Ratio. The "
                            "green dot is this film's average loudness. Click or drag to move the threshold.")
         self._ui["comp_canvas"] = canvas
-        self._ui["comp_info"] = self._note(box, "", wrap=377, pady=(4, 2))
+        self._ui["comp_info"] = self._note(box, "", wrap=377, pady=(4, 24))  # a gap before the sliders
         self._ui["comp_info"].configure(height=34, anchor="nw")  # two lines, always
-        # Tips for the settings as they are now (Adrian, 23 Oct 2026: room in the panel for
-        # helpful information, e.g. keep the makeup under 7 dB). See _comp_tips.
-        LightLabel(box, text="Tips", anchor="w", height=18,
-                     font=ctk.CTkFont(size=12, weight="bold")).pack(fill="x", pady=(10, 2))
-        self._ui["comp_tips"] = LightLabel(box, text="", anchor="nw", justify="left", wraplength=360,
-                                             height=150, font=small)  # a fixed height, so nothing moves
-        self._ui["comp_tips"].pack(fill="x")
-
-        _head, box = self._section(controls_parent, "Compressor controls")
-        main = Row(box, fg_color="transparent")
-        main.pack(fill="x")
-        main.grid_columnconfigure((0, 1), weight=1, uniform="half")
-        left, right = (Row(main, fg_color="transparent") for _ in range(2))
-        left.grid(row=0, column=0, sticky="ew", padx=(0, 10))
-        right.grid(row=0, column=1, sticky="ew")
-        self._make_slider(left, "comp_threshold", "Threshold", -60, 0, fmt=lambda v: f"{v} dB")
-        self._make_slider(right, "comp_ratio", "Ratio", 1, 20, steps=190, fmt=lambda v: f"{v:.1f} : 1")
+        # The three sliders, one above the other, straight under the graph; the Tips are at the
+        # bottom of the card (Adrian, 22 Dec 2026).
+        self._make_slider(box, "comp_threshold", "Threshold", -60, 0, fmt=lambda v: f"{v} dB")
+        self._make_slider(box, "comp_ratio", "Ratio", 1, 20, steps=190, fmt=lambda v: f"{v:.1f} : 1")
+        for key in ("comp_threshold", "comp_ratio"):  # the same gap as between the graph and Threshold
+            self._ui["sliders"][key].master.pack_configure(pady=(0, round(30 * self._px)))
         # Makeup and Auto makeup (back on 25 Oct 2026, Adrian). With Auto makeup the
         # slider shows Freddy's own makeup, greyed (_comp_refresh); unticked, it's set by hand.
-        left, right = (Row(main, fg_color="transparent") for _ in range(2))
-        left.grid(row=1, column=0, sticky="ew", padx=(0, 10))
-        right.grid(row=1, column=1, sticky="ew")
-        self._make_slider(left, "comp_makeup", "Makeup", 0, 24, steps=48,  # half a dB, as Auto makeup works
+        self._make_slider(box, "comp_makeup", "Makeup", 0, 24, steps=48,  # half a dB, as Auto makeup works
                           fmt=lambda v: f"+{v:.1f} dB" if v else "0 dB")
         self._ui["comp_auto_var"] = ctk.BooleanVar(value=True)
-        auto = ctk.CTkCheckBox(right, text="Auto makeup", variable=self._ui["comp_auto_var"], font=small,
+        auto = ctk.CTkCheckBox(box, text="Auto makeup", variable=self._ui["comp_auto_var"], font=small,
                                checkbox_width=18, checkbox_height=18, command=self._set_comp_auto)
-        auto.pack(anchor="w", pady=(20, 0))
+        auto.pack(anchor="w", pady=(0, 6))
         CTkToolTip(auto, "Ticked: Freddy works out the makeup that brings the sound up to the Target loudness "
                          "(from the Audio Inspector's measurement). Unticked: set the makeup yourself with the "
                          "Makeup slider, whatever the target.")
@@ -9134,15 +9164,32 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             right, values=["RMS", "Peak"], font=small, width=110,
             command=lambda v: self._set_comp_value("comp_detection", v))
         self._ui["comp_detection"].pack(anchor="w")
-        LightLabel(box, text="What FFmpeg gets, in order", anchor="w", height=18, font=small).pack(
-            fill="x", pady=(10, 2))
-        self._ui["comp_chain"] = LightLabel(box, text="", anchor="nw", justify="left", wraplength=470,
+        # Narrow to ask for (they stretch to fill): CustomTkinter's usual 200 px a slider made
+        # the card, and so its column, wider, squashing the panels on its left.
+        for key in ("comp_threshold", "comp_ratio", "comp_makeup", "comp_knee", "comp_attack", "comp_release"):
+            self._ui["sliders"][key].configure(width=40)
+        # Tips for the settings as they are now (Adrian, 23 Oct 2026: room in the panel for
+        # helpful information, e.g. keep the makeup under 7 dB). See _comp_tips.
+        LightLabel(box, text="Tips", anchor="w", height=18,
+                     font=ctk.CTkFont(size=12, weight="bold")).pack(fill="x", pady=(10, 2))
+        self._ui["comp_tips"] = LightLabel(box, text="", anchor="nw", justify="left", wraplength=360,
+                                             height=80, font=small)  # a fixed height, so nothing moves
+        self._ui["comp_tips"].pack(fill="x")
+
+    def _build_chain_card(self, parent):
+        """The processing chain has a card of its own (Adrian, 21 Dec 2026), under the Crackle
+        Cleaner (22 Dec 2026)."""
+        small = ctk.CTkFont(size=12)
+        _chain_head, chain = self._section(parent, "Processing chain")
+        LightLabel(chain, text="What FFmpeg gets, in order", anchor="w", height=18, font=small).pack(
+            fill="x", pady=(2, 2))
+        self._ui["comp_chain"] = LightLabel(chain, text="", anchor="nw", justify="left", wraplength=350,
                                               height=36, font=ctk.CTkFont(size=12, weight="bold"))  # two lines
         self._ui["comp_chain"].pack(fill="x")
-        self._ui["comp_ffmpeg"] = LightLabel(box, text="", anchor="nw", justify="left", text_color=LINK,
+        self._ui["comp_ffmpeg"] = LightLabel(chain, text="", anchor="nw", justify="left", text_color=LINK,
                                               font=ctk.CTkFont(family="Consolas", size=11),
-                                              wraplength=900, height=84)  # room for six lines, always
-        self._ui["comp_ffmpeg"].pack(fill="x", pady=(8, 0))
+                                              wraplength=400, height=78)  # room for six lines, always
+        self._ui["comp_ffmpeg"].pack(fill="x", pady=(2, 0))
 
     # The VU meter beside the Compressor's curve (Adrian, 23 Oct 2026, after a VST
     # meter plugin proved too laggy): 26 LEDs a side, -45 to 0 dBFS, 1 dB apart at
@@ -9354,10 +9401,13 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         w["comp_chain"].configure(text=self._chain_words())
         lines = [""]
         for part in ",".join(self._audio_filters(None)).split(":"):  # broken after a colon (no spaces)
-            if lines[-1] and len(lines[-1]) + len(part) > 58:
+            if lines[-1] and len(lines[-1]) + len(part) > 60:
                 lines.append("")
             lines[-1] += (":" if lines[-1] else "") + part
-        w["comp_ffmpeg"].configure(text=":\n".join(lines) if lines != [""] else "(the sound is copied untouched)")
+        text = ":\n".join(lines) if lines != [""] else "(the sound is copied untouched)"
+        if self._crackle_active():  # its own engine, in front of FFmpeg's chain
+            text = "Crackle Cleaner first: " + ", ".join(self._crackle_steps()) + ".\nThen FFmpeg:\n" + text
+        w["comp_ffmpeg"].configure(text=text)
 
     _MAKEUP_TIP_DB = 7  # more makeup than this brings the background noise up with the dialogue
     # The Compressor reacts to the sound's instant level, which sits about this far (dB) above
@@ -9377,9 +9427,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             # as with the TV's volume, so the hiss is no worse next to the dialogue. Only
             # compression lifts quiet sounds (where hiss lives) more than loud ones.
             tips.append(f"Makeup {makeup:+.1f} dB is a plain boost: the dialogue and any background hiss go up "
-                        "together, as with the TV's volume, so the hiss is no worse next to the dialogue."
-                        + (" A quieter target (-23 LUFS) keeps more room under the limiter."
-                           if (self._loudness_target_db() or -23) > -23 else ""))
+                        "together, as with the TV's volume, so the hiss is no worse next to the dialogue.")
         elif how in ("measured", "estimated", "set by hand") and makeup > self._MAKEUP_TIP_DB:
             warn = True
             if on and e["loudness_mode"] != "Off":
@@ -9387,12 +9435,11 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
                 # (25 Oct 2026, Adrian: it suggested a Starting point he already had).
                 tips.append(f"\u26A0 Makeup {makeup:+.1f} dB is more than {self._MAKEUP_TIP_DB} dB: the Compressor "
                             "turns the film down a lot, so the makeup brings quiet sounds (background noise, "
-                            "hiss) up with the dialogue. Try a higher Threshold, a lower Ratio, or a quieter "
-                            "target (-23 LUFS).")
+                            "hiss) up with the dialogue. Try a higher Threshold or a lower Ratio.")
             else:
                 tips.append(f"\u26A0 Makeup {makeup:+.1f} dB is more than {self._MAKEUP_TIP_DB} dB: background noise "
-                            "and hiss come up with the dialogue, and the limiter works harder. Try a quieter target "
-                            "(-23 LUFS), a Starting point, or a higher Threshold.")
+                            "and hiss come up with the dialogue, and the limiter works harder. Try Starting point "
+                            "Loudness Compression, or a higher Threshold.")
         if not on:
             # The tip follows the Inspector's suggestion: not "try Gentle film" when it says
             # Off suits this film (Adrian, 28 Oct 2026: always address ambiguity).
@@ -9401,12 +9448,12 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
                 tips.append("Compressor Off, as the Audio Inspector suggests for this film.")
             elif suggested == self._COMP_OFF:
                 tips.append("Compressor Off suits this film: the Audio Inspector suggests Off too. Its Use "
-                            "the suggestion sets the target as well.")
+                            "the suggestion sets the target and Loudness Compression as well.")
             elif suggested in self._COMP_PRESETS:
                 tips.append(f"Compressor Off. For this film the Audio Inspector suggests {suggested}: its Use "
                             "the suggestion sets it.")
             else:
-                tips.append("Compressor Off. For a film with loud action and quiet dialogue, try Gentle film, "
+                tips.append("Compressor Off. For a film with loud action and quiet dialogue, try Dialogue lift, "
                             "or the Inspector's Use the suggestion.")
             return tips, warn
         if e["comp_ratio"] > 4:
@@ -9429,6 +9476,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         if e["audio"] != "Adjust":
             return "The sound, copied untouched"
         steps = []
+        if self._crackle_active():
+            steps.append("Crackle Cleaner (" + ", ".join(self._crackle_steps()) + ")")
         if e["channels"].startswith("Stereo"):
             steps.append("Stereo downmix")
         elif e["channels"] in self._MONO_PANS:
@@ -9519,6 +9568,14 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
     def _caption(self, parent, text):
         LightLabel(parent, text=text, anchor="w", height=20, font=ctk.CTkFont(size=12)).pack(
             fill="x", pady=(8, 2))
+
+    def _choose_loudness_target(self, value):
+        """A Target loudness picked from the menu. -20 LUFS brings Loudness Compression with it
+        (Adrian, 22 Dec 2026); the Starting point can still be changed afterwards."""
+        if value.startswith("-20 LUFS"):
+            self._ed["loudness_mode"] = "Loudness Compression"
+            self._ui["loudness_mode"].set(self._starting_labels["Loudness Compression"])
+        self._set_choice("loudness_target", value)
 
     def _set_choice(self, key, value):
         self._ed[key] = value
@@ -9678,7 +9735,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             CTkToolTip(value, "How far the lines are moved:  + later,  − earlier.  Double-click for 0.")
             value.bind("<Double-Button-1>", lambda _e, k=i: self._shift_subtitle_file(k, None))
             jog = JogWheel(top, lambda ms, k=i: self._shift_subtitle_file(k, ms / 1000, quick=True),
-                           height=22, bg=INSET)
+                           height=22, bg=FACE)
             jog.pack(side="left", fill="x", expand=True, padx=(4, 3))
             CTkToolTip(jog, "Drag left for earlier, right for later.\n"
                             "Shift: fine (1 ms a pixel).  Ctrl: fast (100 ms a pixel).\n"
@@ -9687,7 +9744,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             grid.pack(anchor="w", pady=(4, 0))
             for col, (text, ms) in enumerate(self._SUBTITLE_NUDGES):
                 btn = ArtButton(grid, text.replace("−", "-").replace(" ms", "ms").replace(" s", ""),
-                                text=text, width=42, bg=INSET,
+                                text=text, width=42, bg=FACE,
                                 command=lambda k=i, m=ms: self._shift_subtitle_file(k, m / 1000))
                 btn.grid(row=0, column=col, padx=(0, 3))
                 when = "earlier" if ms < 0 else "later"
@@ -9696,18 +9753,18 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
                 CTkToolTip(btn, f"Show every line {amount} {when}")
             row3 = Row(timing, fg_color="transparent")
             row3.pack(anchor="w", pady=(4, 0))
-            reset = ArtButton(row3, "Reset to Zero", text="Reset to Zero", width=86, bg=INSET,
+            reset = ArtButton(row3, "Reset to Zero", text="Reset to Zero", width=86, bg=FACE,
                               command=lambda k=i: self._shift_subtitle_file(k, None))
             reset.grid(row=0, column=0, padx=(0, 4))
             CTkToolTip(reset, "Back to the times in the file, unmoved")
             finding = sub["path"] in self._subtitle_finds
-            find = ArtButton(row3, "Find Timing", text="Find Timing", kind="primary", width=86, bg=INSET,
+            find = ArtButton(row3, "Find Timing", text="Find Timing", kind="primary", width=86, bg=FACE,
                              state="disabled" if finding else "normal",
                              command=lambda k=i: self._find_subtitle_timing(k))
             find.grid(row=0, column=1, padx=(0, 4))
             CTkToolTip(find, "Listens to the film's speech and moves the lines to match it\n"
                              "(up to a minute either way). About a minute for a whole film.")
-            abort = ArtButton(row3, "ABORT", text="Abort", kind="danger", width=86, bg=INSET,
+            abort = ArtButton(row3, "ABORT", text="Abort", kind="danger", width=86, bg=FACE,
                               state="normal" if finding else "disabled",
                               command=lambda k=i: self._abort_subtitle_timing(k))
             abort.grid(row=0, column=2)
@@ -10932,10 +10989,9 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         w["loudness_mode"].set(self._starting_labels.get(e["loudness_mode"], "None"))
         w["comp_auto_var"].set(e["comp_auto"])
         self._show_makeup_slider()
+        self._crackle_refresh()
         self._fill_subtitle_list()
         w["band_var"].set(bool(e.get("subtitle_band")))
-        w["intro_var"].set(bool(e.get("intro_on")))
-        w["intro_bg_seg"].set("Picture" if e.get("intro_bg") else "Black")
 
     def _reset(self, *groups):
         for group in groups or self._RESET_GROUPS:
@@ -10951,6 +11007,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         self._update_readouts()
         self._update_levels_note()  # Make Neutral shows only while Saturation isn't at its lowest
         self._preview_sound_update()
+        self._crackle_refresh()
         if render:
             self._schedule_render()
         self._update_output()
@@ -11033,7 +11090,6 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             w["resize_note"].configure(text="", text_color=MUTED)
 
         self._update_band_note(loaded)
-        self._update_intro_note()
 
         # Colour
         kelvin = self._temperature_kelvin(e["colour"]["temp"])
@@ -11085,7 +11141,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             w["track_row"].pack_forget()
         else:
             if e["audio"] == "Adjust":
-                text = "Re-encoded to " + ("PCM (16-bit)" if plan == "pcm" else self._aac_words()) + "."
+                text = ("Cleaned by the Crackle Cleaner first, then re-encoded to " if self._crackle_active()
+                        else "Re-encoded to ") + ("PCM (16-bit)" if plan == "pcm" else self._aac_words()) + "."
             elif plan == "copy":
                 text = "Copied untouched: nothing below changes it."
             else:
@@ -11258,163 +11315,6 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             colour = AMBER
         self._ui["band_note"].configure(text=text, text_color=colour)
 
-    # ---- the Scrolling Intro (25 Nov 2026) ----
-    # Words rolling up the picture, over black or a dimmed still, before the film starts (Adrian's
-    # idea for A Distant Neighborhood: a short note to introduce the story). The words are drawn
-    # here into one tall picture (so their length is known exactly, and the preview shows what
-    # FFmpeg will make); FFmpeg slides it up over the lead-in, and the film, its sound and its
-    # subtitles all start that many seconds later.
-
-    _INTRO_TAIL = 2.0       # seconds of empty background after the words have gone, before the film
-    _INTRO_FADE = 1.0       # seconds: the intro fades in from black and out to black (fixed, Adrian 25 Nov 2026)
-    _INTRO_SIDE = 0.08      # the share of the width left empty each side of the words
-    _INTRO_FONTS = ("arial.ttf", "segoeui.ttf", "DejaVuSans.ttf", "LiberationSans-Regular.ttf", "FreeSans.ttf")
-
-    def _intro_on(self):
-        """True when a video is open and the Scrolling Intro is ticked and has words."""
-        e = self._ed
-        return bool(e.get("intro_on")) and bool((e.get("intro_text") or "").strip()) and bool(self._vid.get("src"))
-
-    def _intro_font(self, px):
-        for name in self._INTRO_FONTS:
-            try:
-                return ImageFont.truetype(name, px)
-            except OSError:
-                continue
-        return ImageFont.load_default(px)
-
-    def _intro_lines(self, font, width):
-        """The words as lines: the file's own line breaks kept, and any line too wide for the
-        picture folded at a space."""
-        limit = width * (1 - 2 * self._INTRO_SIDE)
-        measure = ImageDraw.Draw(PilImage.new("L", (1, 1)))
-        lines = []
-        for raw in self._ed["intro_text"].replace("\r", "").split("\n"):
-            raw = raw.strip()
-            if not raw:
-                lines.append("")
-                continue
-            current = ""
-            for word in raw.split():
-                trial = f"{current} {word}" if current else word
-                if current and measure.textlength(trial, font=font) > limit:
-                    lines.append(current)
-                    current = word
-                else:
-                    current = trial
-            lines.append(current)
-        while lines and not lines[0]:
-            lines.pop(0)
-        while lines and not lines[-1]:
-            lines.pop()
-        return lines
-
-    def _intro_text_image(self, width, height):
-        """The whole text as one tall transparent picture `width` wide: white letters with a black
-        outline, centred, for a picture `height` tall (the letters are a share of it)."""
-        e = self._ed
-        key = (e["intro_text"], e["intro_size"], width, height)
-        cached = getattr(self, "_intro_text_cache", None)
-        if cached and cached[0] == key:
-            return cached[1]
-        px = max(8, round(height * e["intro_size"] / 1000))
-        font = self._intro_font(px)
-        lines = self._intro_lines(font, width)
-        step = round(px * 1.45)
-        stroke = max(1, round(px / 16))
-        pad = stroke * 2 + 2
-        img = PilImage.new("RGBA", (width, max(1, step * len(lines)) + 2 * pad), (0, 0, 0, 0))
-        draw = ImageDraw.Draw(img)
-        for i, line in enumerate(lines):
-            if line:
-                draw.text((width / 2, pad + i * step), line, font=font, fill=(255, 255, 255, 255), anchor="mt",
-                          stroke_width=stroke, stroke_fill=(0, 0, 0, 255))
-        self._intro_text_cache = (key, img)
-        return img
-
-    def _intro_bg_image(self, width, height):
-        """The background picture, filled to width x height (cropped, not squashed) and dimmed;
-        None when the background is plain black (or the picture can't be read)."""
-        e = self._ed
-        path = e.get("intro_image")
-        if not (e.get("intro_bg") and path and os.path.isfile(path)):
-            return None
-        try:
-            key = (path, os.path.getmtime(path), width, height, e["intro_dim"])
-            cached = getattr(self, "_intro_bg_cache", None)
-            if cached and cached[0] == key:
-                return cached[1]
-            img = PilImage.open(path).convert("RGB")
-            scale = max(width / img.width, height / img.height)
-            img = img.resize((max(width, round(img.width * scale)), max(height, round(img.height * scale))),
-                             PilImage.LANCZOS)
-            left, top = (img.width - width) // 2, (img.height - height) // 2
-            img = img.crop((left, top, left + width, top + height))
-            factor = 1 - e["intro_dim"] / 100
-            img = img.point(lambda v: round(v * factor))
-        except (OSError, ValueError):
-            return None
-        self._intro_bg_cache = (key, img)
-        return img
-
-    def _intro_numbers(self):
-        """(width, height, text picture, pixels per second, seconds the words take to cross)
-        for the finished picture."""
-        ow, oh = self._output_size()
-        text = self._intro_text_image(ow, oh)
-        speed = max(1.0, oh * self._ed["intro_speed"] / 1000)
-        return ow, oh, text, speed, (oh + text.height) / speed
-
-    def _intro_seconds(self):
-        """How long the lead-in is (0 without the intro): a pause, the words crossing, a pause."""
-        if not self._intro_on():
-            return 0.0
-        crawl = self._intro_numbers()[4]
-        return round(self._ed["intro_start"] + crawl + self._INTRO_TAIL, 2)
-
-    def _intro_files(self):
-        """(background picture file or None, text picture file) for FFmpeg to read, made only when
-        they have changed."""
-        ow, oh, text, _speed, _crawl = self._intro_numbers()
-        made = self.__dict__.setdefault("_intro_made", {})
-        bg = self._intro_bg_image(ow, oh)
-        out = []
-        for name, img, key in (("bg", bg, (self._ed["intro_image"], self._ed["intro_dim"], ow, oh)),
-                               ("text", text, (self._ed["intro_text"], self._ed["intro_size"], ow, oh))):
-            if img is None:
-                out.append(None)
-                continue
-            path = self._tmp_name(f"freddy_intro_{name}_%s.png")
-            if made.get(path) != key or not os.path.isfile(path):
-                img.save(path)
-                made[path] = key
-            out.append(path)
-        return out[0], out[1]
-
-    def _intro_graph(self, source, bg_input, text_input, eight_bit):
-        """The -filter_complex for a save with the intro. `source`: the picture's own filtered
-        stream as a filter label (e.g. "[pic]"). The lead-in (black) is put before the film, the
-        dimmed picture laid over it, then the text slid up from below the frame. Output: [intro]."""
-        ow, oh, _text, speed, _crawl = self._intro_numbers()
-        lead = self._intro_seconds()
-        start = self._ed["intro_start"]
-        fade = self._INTRO_FADE
-
-        def fades(extra):  # in from black over the first second, out to black over the last
-            return f"fade=t=in:st=0:d={fade:g}{extra},fade=t=out:st={lead - fade:.3f}:d={fade:g}{extra}"
-
-        graph = f"{source}tpad=start_duration={lead:.3f}:color=black[padded];"
-        current = "[padded]"
-        if bg_input is not None:
-            graph += (f"[{bg_input}:v]scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,{fades('')}[bgp];"
-                      f"{current}[bgp]overlay=0:0:eof_action=pass:format=auto[withbg];")
-            current = "[withbg]"
-        graph += (f"[{text_input}:v]format=rgba,{fades(':alpha=1')}[txt];"
-                  f"{current}[txt]overlay=x=0:y='{oh}-(t-{start})*{speed:.4f}':eof_action=pass:format=auto")
-        if eight_bit:
-            graph += ",format=yuv420p"
-        return graph + "[intro]"
-
     def _base_size(self):
         """Size after cropping: the crop box, or (Stretch Mode) the original frame."""
         if self._ed["fill_frame"]:
@@ -11556,10 +11456,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
     def _projects_dir(self):
         # The one store (Adrian, 16 Nov 2026): the EXE sits in a "dist" folder inside the Freddy
         # folder, and uses that folder's Projects, as the script does, not a second store in dist.
-        # Only from "dist" (26 Nov 2026): installed in C:\JJ-Software, a C:\Projects folder
-        # that happens to exist must not take the place of C:\JJ-Software\Projects.
         beside = os.path.join(self._app_dir, "Projects")
-        if getattr(sys, "frozen", False) and os.path.basename(self._app_dir).lower() == "dist":
+        if getattr(sys, "frozen", False):
             shared = os.path.join(os.path.dirname(self._app_dir), "Projects")
             if os.path.isdir(shared):
                 return shared
@@ -11709,8 +11607,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             return {"version": self._RECIPE_VERSION, "built": time.strftime("%Y-%m-%d %H:%M:%S"),
                     "app_version": APP_VERSION, "ready": not reasons, "reason": "; ".join(reasons),
                     "film": input_path, "output": out, "ffmpeg": self._ffmpeg_path, "changes": changes,
-                    "kept_seconds": end - start + self._intro_seconds(),
-                    "duration": (end - start) if self._vid["duration"] else None,
+                    "kept_seconds": end - start, "duration": (end - start) if self._vid["duration"] else None,
                     "fps": self._vid.get("fps"), "prep_sig": signature,
                     "pre": pre, "prep_files": [f for f in files if f not in made_by_pre], "cmd": cmd}
         except Exception:
@@ -12479,19 +12376,19 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         head = Row(outer, fg_color="transparent")
         head.pack(fill="x")
         LightLabel(head, text="Batch Save", font=ctk.CTkFont(size=18, weight="bold")).pack(side="left")
-        LightLabel(head, text="TICK THE PROJECTS TO WRITE TO DISK. \nFreddy saves them one after another, without the need to open them in the video editor.",
+        LightLabel(head, text="Tick the projects to save. Freddy saves them one after another, without opening them in the video editor.",
                    text_color=GREEN, font=small).pack(side="left", padx=(16, 0), pady=(4, 0))
 
-        middle = Row(outer, fg_color="transparent")
-        middle.pack(fill="both", expand=True, pady=(12, 0))
-        listing = ctk.CTkScrollableFrame(middle, fg_color=CARD, corner_radius=8, height=380)
-        listing.pack(side="left", fill="both", expand=True)
+        listing = ctk.CTkScrollableFrame(outer, fg_color=CARD, corner_radius=8, height=380)
+        listing.pack(fill="both", expand=True, pady=(12, 0))
         log_box = ctk.CTkTextbox(outer, height=230, font=ctk.CTkFont(family=MONO_FONT, size=11), fg_color=INSET,
                                  wrap="none")
         log_box.pack(fill="x", pady=(10, 0))
         log_box.configure(state="disabled")
         self._add_batch_log_menu(log_box)
 
+        # A reminder (Adrian, 17 Nov 2026: twice he walked away for hours, thinking the batch was
+        # running when it was waiting for SAVE ALL). It covers the log until SAVE ALL is clicked.
         banner = ctk.CTkFrame(outer, fg_color=INSET, corner_radius=6)
         banner_inner = Row(banner, fg_color=INSET)
         banner_inner.place(relx=0.5, rely=0.5, anchor="center")
@@ -12516,188 +12413,12 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             except tk.TclError:
                 pass
 
-        # ---- Drive thermometers (19 Nov 2026): always showing while this window is open, one for each drive
-        # the ticked films are read from or saved to (every project's drives while nothing is ticked) ----
-        watch = DriveWatch()
-        temps_panel = ctk.CTkFrame(middle, fg_color=CARD, corner_radius=8)
-        gauges = []          # one per physical drive involved in any usable project
-        drive_of = {}        # drive letter -> info from watch.describe()
-
-        def usable_rows():
-            return [r for r in state["rows"] if r["kind"] in ("ready", "saved")
-                    and isinstance((r["project"].get("recipe") or {}).get("output"), str)]
-
-        def current_rows():
-            if state.get("batch_rows"):
-                return state["batch_rows"]
-            usable = usable_rows()
-            ticked = [r for r in usable if r["var"].get()]
-            return ticked or usable
-
-        def update_layout(*_args):
-            if not gauges:
-                return
-            reads, writes = set(), set()
-            for row in current_rows():
-                for path, bucket in ((row["project"]["film"], reads), (row["project"]["recipe"]["output"], writes)):
-                    letter = watch.letter_of(path)
-                    if letter in drive_of:
-                        bucket.add(letter)
-            shown = 0
-            for g in gauges:
-                g["cell"].pack_forget()
-                r_letters = {l for l in reads if drive_of[l]["disk"] == g["id"]}
-                w_letters = {l for l in writes if drive_of[l]["disk"] == g["id"]}
-                g["active"] = bool(r_letters or w_letters)
-                if not g["active"]:
-                    continue
-                g["letters"] = ", ".join(sorted(r_letters | w_letters)) + ":"
-                if g.get("polled"):
-                    paint(g)
-                role = " and ".join(w for w in ("Reading from" if r_letters else "", "Saving to" if w_letters else "") if w)
-                g["label"].configure(text=f"{role} {', '.join(sorted(r_letters | w_letters))}:\n{g['name']}")
-                g["cell"].pack(side="top", fill="x", padx=12, pady=8)
-                shown += 1
-            if shown:
-                if not temps_panel.winfo_ismapped():
-                    temps_panel.pack(side="right", fill="y", padx=(10, 0), before=getattr(listing, "_parent_frame", listing))
-            else:
-                temps_panel.pack_forget()
-
-        THERMO_W, THERMO_H = 150, 128
-        BANDS = ("#2a9fd6", "#3fb0b8", "#9ccc4d", "#d4e030", "#ffd400", "#ff9a00", "#ff5a00", "#ff2a1a")  # cold to hot
-
-        def draw_thermo(canvas, temp, colour, words, limits=DRIVE_TEMP_LIMITS_HDD, letter=""):
-            """A thermometer: a tube with a rainbow that rises with the temperature, a blue bulb, a scale of
-            ticks on its right, and the reading beside it (Adrian's picture, 19 Nov 2026)."""
-            canvas.delete("all")
-            cx, top, base = 34, 8, 96          # tube centre, tube top, where the tube meets the bulb
-            half, rim = 11, 3
-            # outline: tube and bulb in one pale shape, then the dark inside
-            canvas.create_oval(cx - half - rim, top - rim, cx + half + rim, top + 2 * half + rim, fill=TEXT, outline=TEXT)
-            canvas.create_rectangle(cx - half - rim, top + half, cx + half + rim, base + 4, fill=TEXT, outline=TEXT)
-            canvas.create_oval(cx - 17 - rim, base - 6 - rim, cx + 17 + rim, base + 28 + rim, fill=TEXT, outline=TEXT)
-            canvas.create_oval(cx - half, top, cx + half, top + 2 * half, fill=INSET, outline=INSET)
-            canvas.create_rectangle(cx - half, top + half, cx + half, base + 6, fill=INSET, outline=INSET)
-            # the rainbow, up to the level
-            # The rainbow is scaled to the drive's own limits, so it reaches the red band exactly when the drive
-            # is too hot: 20°C is the bottom, the green limit is half way, the amber limit three quarters, the
-            # wait limit the top (Adrian, 19 Nov 2026: "colour changing through to RED when it gets dangerous").
-            green_limit, amber_limit, wait_limit = limits
-            if temp is None:
-                fraction = 0.0
-            elif temp <= green_limit:
-                fraction = 0.5 * max(0.0, temp - 20) / (green_limit - 20)
-            elif temp <= amber_limit:
-                fraction = 0.5 + 0.25 * (temp - green_limit) / (amber_limit - green_limit)
-            else:
-                fraction = min(1.0, 0.75 + 0.25 * (temp - amber_limit) / (wait_limit - amber_limit))
-            col_top = top + 4
-            level = base - fraction * (base - col_top)
-            band_h = (base - col_top) / len(BANDS)
-            for i, colour_i in enumerate(BANDS):
-                y_low = base - i * band_h
-                y_high = y_low - band_h
-                if level < y_low:
-                    canvas.create_rectangle(cx - half + 3, max(y_high, level), cx + half - 3, y_low + 1,
-                                            fill=colour_i, outline=colour_i)
-            canvas.create_rectangle(cx - half + 3, base - 1, cx + half - 3, base + 8, fill=BANDS[0], outline=BANDS[0])
-            canvas.create_oval(cx - 17, base - 3, cx + 17, base + 28, fill="#2f4a9e", outline="#2f4a9e")
-            for i in range(9):                  # the scale, to the right of the tube
-                y = top + 6 + i * (base - top - 12) / 8
-                canvas.create_line(cx + 20, y, cx + (38 if i % 2 == 0 else 30), y, fill=MUTED, width=2)
-            if letter:
-                canvas.create_text(cx + 50, 34, text=letter, fill=colour, anchor="w",
-                                   font=("Segoe UI", 20, "bold"))
-            canvas.create_text(cx + 50, 72 if letter else 56, text=words, fill=colour, anchor="w", justify="left",
-                               font=("Segoe UI", 14 if temp is not None else 9, "bold" if temp is not None else "normal"))
-
-        def paint(g):
-            t = g.get("temp")
-            if isinstance(t, (int, float)):
-                green, amber, _wait = g["limits"]
-                colour = GREEN if t <= green else AMBER if t <= amber else "#ff5c5c"
-                draw_thermo(g["canvas"], t, colour, f"{t:.0f}°C", g["limits"], g.get("letters", ""))
-            else:
-                draw_thermo(g["canvas"], None, MUTED, "no\nreading", g["limits"], g.get("letters", ""))
-
-        def build_gauges(drives):
-            for child in temps_panel.winfo_children():
-                child.destroy()
-            gauges.clear()
-            LightLabel(temps_panel, text="Drive Temperatures", font=bold, text_color=TEXT).pack(side="top", pady=(10, 0))
-            for info in drives:
-                cell = Row(temps_panel, fg_color=CARD)
-                label = LightLabel(cell, text="", font=small, text_color=MUTED, anchor="w", justify="left")
-                label.pack(fill="x")
-                canvas = tk.Canvas(cell, width=THERMO_W, height=THERMO_H, bg=CARD, highlightthickness=0)
-                canvas.pack(pady=(2, 0))
-                draw_thermo(canvas, None, MUTED, "reading...", info["limits"])
-                gauges.append({"id": info["disk"], "name": info["name"], "limits": info["limits"], "cell": cell,
-                               "label": label, "canvas": canvas, "temp": None, "active": False})
-            update_layout()
-
-        def poll_temps():
-            if not state.get("watching"):
-                return
-            try:
-                if not dialog.winfo_exists():
-                    return
-            except tk.TclError:
-                return
-            temps = watch.read([g["id"] for g in gauges])
-            for g in gauges:
-                t = temps.get(g["id"])
-                g["temp"] = t if isinstance(t, (int, float)) and t > 0 else None
-                g["polled"] = True
-                paint(g)
-            dialog.after(5000, poll_temps)
-
-        def begin_watch():
-            """When the window opens: finds the drives of every usable project, shows their thermometers,
-            then starts reading them."""
-            letters = set()
-            for row in usable_rows():
-                for path in (row["project"]["film"], row["project"]["recipe"]["output"]):
-                    letter = watch.letter_of(path)
-                    if letter:
-                        letters.add(letter)
-
-            def work():
-                found = watch.describe(letters)
-                drives = {}
-                for letter, info in found.items():
-                    drives.setdefault(info["disk"], {"disk": info["disk"], "name": info["name"],
-                                                     "limits": info["limits"]})
-                ordered = sorted(drives.values(), key=lambda d: d["disk"])
-                if not ordered:
-                    return
-
-                def show_panel():
-                    try:
-                        if not dialog.winfo_exists():
-                            return
-                    except tk.TclError:
-                        return
-                    drive_of.update(found)
-                    state["watching"] = True
-                    watch.start([d["disk"] for d in ordered])
-                    build_gauges(ordered)
-                    poll_temps()
-                on_main(show_panel)
-            threading.Thread(target=work, daemon=True).start()
-
-        def end_watch():
-            watch.stop()
-            state["watching"] = False
-
         def new_row(project):
             frame = ctk.CTkFrame(listing, fg_color=CARD_2, corner_radius=8)
             frame.pack(fill="x", padx=4, pady=3)
             top = Row(frame, fg_color=CARD_2)
             top.pack(fill="x", padx=10, pady=(8, 2))
             var = tk.BooleanVar(value=False)
-            var.trace_add("write", update_layout)
             name = project.get("name") or os.path.basename(project["film"])
             status = LightLabel(top, text="", font=small, text_color=MUTED)
             status.pack(side="right")  # before the name, so a long name can't push it off
@@ -12884,8 +12605,6 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             self._strip_name.configure(text="Batch Save")
             self._progress_label.configure(text="Batch Save: starting", text_color=MUTED)
             self._set_operation_running(True)
-            state["batch_rows"] = chosen
-            update_layout()
             threading.Thread(target=worker, args=(chosen,), daemon=True).start()
 
         def on_main(fn):
@@ -12902,19 +12621,6 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
                 if fraction is not None:
                     row["bar"].set(fraction)
             on_main(apply)
-
-        def cool_down(row):
-            """Before a film starts: if a drive is above its limit, wait until it is 5 degrees under it."""
-            def hot(margin):
-                return [g for g in list(gauges)
-                        if g.get("active") and isinstance(g.get("temp"), (int, float)) and g["temp"] > g["limits"][2] - margin]
-            if not hot(0):
-                return
-            self._log(log_box, "A drive is too hot. Waiting for it to cool before the next film.\n")
-            while hot(5) and not self._abort_event.is_set():
-                worst = max(g["temp"] for g in hot(5))
-                set_row(row, f"Waiting for a drive to cool ({worst:.0f}°C)", AMBER)
-                time.sleep(10)
 
         def worker(chosen):
             total = len(chosen)
@@ -12945,10 +12651,6 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
                     left_out += 1
                     set_row(row, "Left out (unticked)", MUTED, 0, SAVE_MUTED)
                     continue
-                cool_down(row)
-                if self._abort_event.is_set():
-                    set_row(row, "Skipped (aborted)", AMBER)
-                    continue
                 on_main(lambda n=number: self._progress_label.configure(
                     text=f"Batch Save: {n} of {total}", text_color=TEXT))
                 outcome = run_one(row, project, recipe)
@@ -12958,8 +12660,6 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             everything = saved_count == total
 
             def finish():
-                state["batch_rows"] = None
-                update_layout()
                 state["busy"] = False
                 abort_btn.configure(state="disabled")
                 refresh_buttons()
@@ -13108,7 +12808,6 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         def close():
             if state["busy"]:
                 return
-            end_watch()
             self._batch_dialog = None
             try:
                 dialog.destroy()
@@ -13138,7 +12837,6 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         for project in self._list_projects():
             new_row(project)
         refresh_buttons()
-        begin_watch()
         dialog.protocol("WM_DELETE_WINDOW", close)
         dialog.bind("<Escape>", lambda _e: close())
 
@@ -13361,7 +13059,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         "volume": (-20, 20), "start": (0, None), "end": (0, None),
         "comp_threshold": (-60, 0), "comp_ratio": (1, 20), "comp_knee": (0, 18), "comp_attack": (1, 200),
         "comp_release": (20, 2000), "comp_makeup": (0, 24), "sound_model": (1, 2),
-        "intro_dim": (0, 90), "intro_speed": (20, 150), "intro_size": (25, 100), "intro_start": (0, 10),
+        "crackle": (0, 10), "crackle_hiss": (0, 10), "crackle_bass": (0, 12), "crackle_body": (0, 12),
     }
     # What a loaded colour setting may be: wider than the sliders (since 21 October
     # they cover only the useful part), so settings saved with the old, longer
@@ -13488,9 +13186,6 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
                                 "shift": round(max(-self._SHIFT_LIMIT, min(self._SHIFT_LIMIT, float(s["shift"]))), 3)
                                 if self._real_number(s.get("shift")) else 0.0}
                                for s in value if isinstance(s, dict) and isinstance(s.get("path"), str)]
-            elif key in ("intro_text", "intro_text_name", "intro_image"):
-                if isinstance(value, str):
-                    ed[key] = value[:20000]
             elif key in self._PARAM_CHOICES:
                 value = self._OLD_CHOICE_NAMES.get(value, value)
                 if value in self._PARAM_CHOICES[key]:
@@ -13726,8 +13421,6 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             words.append("colour")
         if self._band_on():
             words.append("subtitle band")
-        if self._intro_on():
-            words.append("scrolling intro")
         if (e["rotate"] or e["mirror"] or e["flip"] or e["sharpen"] or e["clarity"] or e["denoise"]
                 or e["fade_in"] or e["fade_out"]):
             words.append("effects")  # anything on the Effects tab
@@ -13745,6 +13438,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         elif e["audio"] == "Remove":
             words.append("sound removed")
         elif e["audio"] == "Adjust":
+            if self._crackle_active():
+                words.append("crackle cleaned")
             if e["loudness_mode"] == "Dynamic Normaliser":
                 words.append("normalised")
             if self._loudness_target_db() is not None:
@@ -14698,6 +14393,628 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
                 filters.append(f"{name}=t=out:st={at:.3f}:d={self._ed['fade_out']}")
         return filters
 
+    # ---------------------------------------------------------------- Crackle Cleaner (v4.2)
+    # JJ's Crackle Cleaner engine (crackle_engine.py) inside the Audio Workspace (Adrian, 21 Dec 2026).
+    # Its steps run first, in its own code: click repair, hiss, bass, voice body. A save makes a cleaned
+    # copy of the chosen sound track (a FLAC in the temp folder, "Cleaning the sound" in the save's
+    # steps) and the export uses it in place of that track, so the Compressor and the Loudness steps
+    # then work on clean sound. Play 20 s listens to the same steps on a short clip.
+    _CRACKLE_KEYS = ("crackle", "crackle_hiss", "crackle_bass", "crackle_body")
+    _CRACKLE_CLIP = 20.0   # seconds in the Play preview
+    _CRACKLE_INFO = (
+        "The Crackle Cleaner repairs old, damaged sound before anything else happens to it.\n\n"
+        "Crackle (0 to 10) finds clicks and crackle and rebuilds the sound under them from the sound on "
+        "either side. Higher catches more clicks, at the risk of touching real sound. It is the slow step.\n\n"
+        "Hiss (0 to 10) reduces steady background noise. Very high settings can take some life out of "
+        "quiet speech, so listen to the quiet gaps.\n\n"
+        "Bass (0 to 12 dB) adds weight and thump. Voice body (0 to 12 dB) fills out thin voices (try 4 to "
+        "6 first). A limiter follows them, so they can't clip.\n\n"
+        "A slider at 0 skips its step. The steps run in that order, then Freddy's own: Channels, "
+        "the Starting point, the Compressor and the Target loudness.\n\n"
+        "Play 20 s loops 20 seconds from the picture's current time, with the same steps as the save, so "
+        "you can compare: Original is the sound as it is, Cleaned the result, What was removed what the "
+        "Crackle and Hiss took out (if you hear speech in it, lower them). Turn it up makes it four times "
+        "louder, to hear the quiet gaps. The film's own Play button (and the spacebar) plays the cleaned "
+        "sound too, a few seconds at a time as it goes, but it can't switch to Original or What was removed.\n\n"
+        "Saving with the Crackle on takes longer (the click repair works hard). Surround sound is mixed "
+        "down to stereo on the track that is cleaned; the other tracks are untouched. Your original film "
+        "is never changed.")
+
+    # The three sources, by what they are called here (and shorter, when the card is narrow).
+    _CRACKLE_SOURCES = {"Original": "Original", "Cleaned": "Cleaned", "What was removed": "What was removed"}
+    _CRACKLE_SOURCES_SHORT = {"Original": "Original", "Cleaned": "Cleaned", "What was removed": "Removed"}
+
+    def _crackle_source_name(self):
+        """The chosen source as the engine names it: Original, Cleaned or What was removed."""
+        label = self._ui["crackle_source"].get()
+        return next((key for key, text in self._crackle_names.items() if text == label), "Cleaned")
+
+    def _crackle_fit_names(self):
+        seg = self._ui.get("crackle_source")
+        if seg is None or not seg.winfo_exists():
+            return
+        room = seg.master.winfo_width()
+        if room < 50:
+            return
+        font = ctk.CTkFont(size=12)
+        need = sum(font.measure(t) + round(26 * self._px) for t in self._CRACKLE_SOURCES.values())
+        names = self._CRACKLE_SOURCES if need <= room else self._CRACKLE_SOURCES_SHORT
+        if names == self._crackle_names:
+            return
+        chosen = self._crackle_source_name()
+        self._crackle_names = dict(names)
+        seg.configure(values=list(names.values()))
+        seg.set(names[chosen])
+        if names is self._CRACKLE_SOURCES_SHORT:
+            CTkToolTip(seg._buttons_dict["Removed"], "What was removed: the Crackle and Hiss steps' difference")
+
+    def _crackle_wanted(self, e=None):
+        """True when the Crackle Cleaner is On with at least one step above 0."""
+        e = e or self._ed
+        return bool(e.get("crackle_on")) and any(e.get(k) for k in self._CRACKLE_KEYS)
+
+    def _crackle_active(self):
+        """True when the save will clean the sound: wanted, available, and there is sound to clean."""
+        e = self._ed
+        return bool(crackle is not None and self._crackle_wanted(e) and e["audio"] != "Remove"
+                    and self._vid.get("src") and self._vid.get("audio"))
+
+    def _crackle_steps(self):
+        e = self._ed
+        steps = []
+        if e["crackle"]:
+            steps.append(f"click repair {e['crackle']}")
+        if e["crackle_hiss"]:
+            steps.append(f"hiss {e['crackle_hiss']}")
+        if e["crackle_bass"]:
+            steps.append(f"bass +{e['crackle_bass']} dB")
+        if e["crackle_body"]:
+            steps.append(f"voice body +{e['crackle_body']} dB")
+        return steps
+
+    def _crackle_track(self):
+        """The sound track that is cleaned (0:a:N): the chosen one, or the first when all are kept."""
+        index = self._ed["audio_track"]
+        return index if index is not None and index < len(self._vid.get("audio") or ()) else 0
+
+    def _crackle_slot(self):
+        """Where the cleaned track sits among the tracks going into the new file."""
+        return self._crackle_track() if self._ed["audio_track"] is None else 0
+
+    def _crackle_mixes_down(self):
+        tracks = self._vid.get("audio") or []
+        try:
+            return int(tracks[self._crackle_track()].get("channels")) > 2
+        except (IndexError, TypeError, ValueError):
+            return False
+
+    def _crackle_setup(self):
+        """Points the engine at Freddy's FFmpeg. "" when ready, else what is wrong."""
+        if crackle is None:
+            return "The Crackle Cleaner needs numpy and scipy, and this copy of Freddy doesn't have them."
+        crackle.FFMPEG, crackle.FFPROBE = self._ffmpeg_path, self._ffprobe_path
+        return ""
+
+    def _crackle_side_use(self):
+        """0 or 1 when one side of the sound is silent and its good side is to play on both; else None."""
+        if not self._ed.get("crackle_side", True):
+            return None
+        return self.__dict__.get("_crackle_sides", {}).get((self._vid.get("path"), self._crackle_track()))
+
+    def _crackle_scan(self):
+        """Looks (in the background) for a silent side, once for each film and track."""
+        path, track = self._vid.get("path"), self._crackle_track()
+        sides = self.__dict__.setdefault("_crackle_sides", {})
+        scanning = self.__dict__.setdefault("_crackle_scanning", set())
+        if not path or (path, track) in sides or (path, track) in scanning or self._crackle_setup():
+            return
+        scanning.add((path, track))
+
+        def worker():
+            side = None
+            try:
+                side = crackle.silent_side(path, crackle.probe(path, track))
+            except Exception:
+                side = None
+
+            def done():
+                scanning.discard((path, track))
+                sides[(path, track)] = side
+                self._crackle_refresh()
+            self._run_on_main(done)
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _crackle_key(self):
+        e = self._ed
+        path = self._vid["path"]
+        try:
+            stat = os.stat(path)
+            sig = (stat.st_size, int(stat.st_mtime))
+        except OSError:
+            sig = (0, 0)
+        raw = repr((path, sig, self._crackle_track(), *(e[k] for k in self._CRACKLE_KEYS), self._crackle_side_use()))
+        return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
+
+    def _crackle_file(self):
+        """The cleaned track for these settings (named for them, so the same settings find it again)."""
+        return os.path.join(tempfile.gettempdir(), f"little_freddy_crackle_{self._crackle_key()}.flac")
+
+    @staticmethod
+    def _crackle_purge(keep=None):
+        """Takes the cleaned tracks out of the temp folder (all but `keep`)."""
+        folder = tempfile.gettempdir()
+        try:
+            names = os.listdir(folder)
+        except OSError:
+            return
+        for name in names:
+            path = os.path.join(folder, name)
+            if name.startswith("little_freddy_crackle_") and path != keep:
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+
+    def _crackle_prepare(self):
+        """Checked before a save: "" when the sound can be cleaned, else the problem."""
+        problem = self._crackle_setup()
+        if problem:
+            return problem
+        try:
+            crackle.probe(self._vid["path"], self._crackle_track())
+        except Exception as exc:
+            return f"The Crackle Cleaner couldn't read the sound track:\n{exc}"
+        return ""
+
+    def _crackle_render_work(self):
+        """The "Cleaning the sound" step of a save: a function for _run_work_job."""
+        e = self._ed
+        path, track, target = self._vid["path"], self._crackle_track(), self._crackle_file()
+        use = self._crackle_side_use()
+        settings = tuple(e[k] for k in self._CRACKLE_KEYS)
+
+        def work(report, abort):
+            if os.path.isfile(target) and os.path.getsize(target) > 0:
+                report(1.0)  # already cleaned with these settings (an earlier save)
+                return ""
+            info = crackle.probe(path, track)
+            info["use"] = use
+            self._crackle_purge(keep=target)
+            crackle.render_track(path, target, info, *settings, report, abort)
+            return ""
+        return work
+
+    # ---- the card ----
+
+    def _build_crackle_card(self, parent):
+        top, body = self._section(parent, "Crackle Cleaner", reset_group="crackle")
+        small = ctk.CTkFont(size=12)
+        self._make_info_icon(top, "Crackle Cleaner", self._CRACKLE_INFO).pack(side="left", padx=(8, 0))
+        self._ui["crackle_mode"] = ctk.CTkSegmentedButton(top, values=["On", "Off"], width=96, height=24,
+                                                          font=small, command=self._set_crackle_mode)
+        self._ui["crackle_mode"].set("Off")
+        self._ui["crackle_mode"].pack(side="left", padx=(12, 0))
+        self._ui["crackle_note"] = self._note(body, "", wrap=385, pady=(0, 4))
+        hints = {"crackle": "clicks and crackle", "crackle_hiss": "steady background noise",
+                 "crackle_bass": "low-end boost", "crackle_body": "fuller, warmer voices"}
+        for key, caption, high, unit in (("crackle", "Crackle", 10, ""), ("crackle_hiss", "Hiss", 10, ""),
+                                         ("crackle_bass", "Bass", 12, " dB"), ("crackle_body", "Voice body", 12, " dB")):
+            self._make_slider(body, key, caption, 0, high, caption_right="hint_" + key,
+                              fmt=lambda v, u=unit: f"{v}{u}")
+            self._ui["hint_" + key].configure(text=hints[key])
+        # Room between the sliders (Adrian, 22 Dec 2026: cramped), in place of the blank lines
+        # that were held at the bottom of the card (_crackle_line).
+        for key in ("crackle", "crackle_hiss", "crackle_bass"):
+            self._ui["sliders"][key].master.pack_configure(pady=(0, round(20 * self._px)))
+        # Only when one side of the sound is silent (as in the Crackle Cleaner).
+        self._ui["crackle_side_var"] = ctk.BooleanVar(value=True)
+        self._ui["crackle_side_box"] = ctk.CTkCheckBox(
+            body, text="", text_color=AMBER, font=ctk.CTkFont(size=12, weight="bold"),
+            variable=self._ui["crackle_side_var"], checkbox_width=18, checkbox_height=18,
+            command=self._set_crackle_side)
+        # What Play 20 s is, against the film's own Play button (Adrian, 21 Dec 2026: make it clear).
+        head = LightLabel(body, text="Listen and compare", anchor="w", height=18,
+                          font=ctk.CTkFont(size=12, weight="bold"))
+        head.pack(fill="x", pady=(4, 0))
+        self._ui["crackle_listen_head"] = head
+        self._note(body, "Play 20 s loops 20 seconds from the picture's time, so you can switch between "
+                         "Original, Cleaned and What was removed. The film's own Play button plays the "
+                         "cleaned sound too, but has no switch.", wrap=385, pady=(0, 0))
+        row = Row(body, fg_color="transparent")
+        row.pack(fill="x", pady=(6, 0))
+        self._ui["crackle_listen_row"] = row
+        self._ui["crackle_play"] = AccentButton(row, text="\u25b6  Play 20 s", width=110, command=self._crackle_listen)
+        self._ui["crackle_play"].pack(side="left")
+        CTkToolTip(self._ui["crackle_play"], "Loops 20 seconds of the film from where the picture is now, to compare "
+                                              "the sound as it is, cleaned, or just what was taken out. Different "
+                                              "from the Play button under the picture, which plays the whole film.")
+        self._ui["crackle_boost_var"] = ctk.BooleanVar(value=False)
+        ctk.CTkCheckBox(row, text="Turn it up (to hear the quiet gaps)", variable=self._ui["crackle_boost_var"],
+                        font=small, checkbox_width=18, checkbox_height=18,
+                        command=self._crackle_replay).pack(side="left", padx=(14, 0))
+        # The three sources on a row of their own, across the whole card, so they keep their names
+        # when the column is narrow (a laptop at 125%: they were squeezed to "gin", "ar", "ist").
+        self._crackle_names = dict(self._CRACKLE_SOURCES)
+        self._ui["crackle_source"] = ctk.CTkSegmentedButton(
+            body, values=list(self._crackle_names.values()), font=small,
+            command=lambda _v: self._crackle_replay())
+        self._ui["crackle_source"].set("Cleaned")
+        self._ui["crackle_source"].pack(fill="x", pady=(6, 0))
+        # The badge over the waveform, top left, while the sound is being cleaned.
+        badge = LightLabel(self._insp["canvas"], text="Crackle & Pop Cleaning Enabled", text_color="#ffffff",
+                           fg_color="#159a7c", font=ctk.CTkFont(size=16, weight="bold"), width=330, height=36)
+        badge.configure(highlightthickness=2, highlightbackground="#ffffff", highlightcolor="#ffffff")
+        CTkToolTip(badge, "The Crackle Cleaner is On: the sound is cleaned when you play it and when you save. "
+                          "The graph below shows the film's own sound.")
+        self._ui["crackle_badge"] = badge
+        body.bind("<Configure>", lambda _e: self.after_idle(self._crackle_fit_names), add="+")
+        self._ui["crackle_status"] = self._note(body, "", colour=LINK, wrap=385, pady=(4, 0))
+        self._ui["crackle_time"] = self._note(body, "", wrap=385, pady=(0, 0))
+        self._ui["crackle_space"] = Row(top.master, height=1, fg_color="transparent")
+        body.pack_configure(pady=(6, 0))  # (the space below is the card's bottom margin)
+        self._ui["crackle_space"].pack(fill="x", padx=12, pady=(0, 6))  # see _fit_audio_cards
+        for key in ("crackle_status", "crackle_time"):
+            self._ui[key].pack_forget()  # shown only while it says something
+        atexit.register(self._crackle_quit)
+
+    def _crackle_quit(self):
+        state = self.__dict__.get("_crackle_state") or {}
+        pool = state.get("pool")
+        if pool is not None:
+            pool.shutdown(wait=False, cancel_futures=True)
+        if state.get("wav"):
+            try:
+                os.remove(state["wav"])
+            except OSError:
+                pass
+        self._crackle_purge()
+
+    def _set_crackle_mode(self, value):
+        self._ed["crackle_on"] = value == "On"
+        if not self._ed["crackle_on"]:
+            self._crackle_stop()
+        elif not self._crackle_setup():
+            self._crackle_pool()
+        self._edit_changed(render=False)
+
+    def _set_crackle_side(self):
+        self._ed["crackle_side"] = bool(self._ui["crackle_side_var"].get())
+        self._crackle_stop()
+        self._edit_changed(render=False)
+
+    def _crackle_put(self, key, value):
+        """True when `value` is new for `key` (and remembers it): so a widget is only touched when it changes."""
+        shown = self.__dict__.setdefault("_crackle_shown", {})
+        if shown.get(key, _UNSET) == value:
+            return False
+        shown[key] = value
+        return True
+
+    def _crackle_refresh(self):
+        """Shows the card as the settings are: greyed when it can't be used, the silent-side box, the notes."""
+        w, e = self._ui, self._ed
+        if "crackle_mode" not in w:
+            return
+        loaded = bool(self._vid.get("src") and self._vid.get("audio"))
+        usable = crackle is not None and loaded
+        on = usable and bool(e.get("crackle_on")) and e["audio"] != "Remove"
+        # Each widget is touched only when what it shows has changed: redrawing the Play button and the
+        # source choices at every step of a slider made them flicker (Adrian, 21 Dec 2026).
+        put = self._crackle_put
+        if put("mode_value", "On" if e.get("crackle_on") else "Off"):
+            w["crackle_mode"].set("On" if e.get("crackle_on") else "Off")
+        if put("mode_state", "normal" if usable else "disabled"):
+            w["crackle_mode"].configure(state="normal" if usable else "disabled")
+        state = "normal" if on else "disabled"
+        if put("controls_state", state):
+            for key in self._CRACKLE_KEYS:
+                w["sliders"][key].configure(state=state)
+            w["crackle_play"].configure(state=state)
+            w["crackle_source"].configure(state=state)
+        if crackle is None:
+            note = "Not available: this copy of Freddy has no numpy and scipy."
+        elif not loaded:
+            note = "Open a film with sound to use it."
+        elif e["audio"] == "Remove":
+            note = "The sound is Off (the Sound card), so there is nothing to clean."
+        else:
+            note = "Cleans old sound first, before the Compressor and Loudness."
+            if self._crackle_mixes_down():
+                note = "Cleans first. This track's surround is mixed down to stereo."
+        if put("note", note):
+            w["crackle_note"].configure(text=note)
+        side = None
+        if on:
+            self._crackle_scan()
+            side = self.__dict__.get("_crackle_sides", {}).get((self._vid.get("path"), self._crackle_track()))
+        box = w["crackle_side_box"]
+        if side is not None:
+            if put("side", (side, bool(e.get("crackle_side", True)))):
+                box.configure(text=f"Only the {'left' if side == 0 else 'right'} side has sound. Copy it to both ears.")
+                w["crackle_side_var"].set(bool(e.get("crackle_side", True)))
+            if not box.winfo_manager():
+                box.pack(fill="x", pady=(4, 0), before=w["crackle_listen_row"])
+        elif box.winfo_manager():
+            box.pack_forget()
+        if not on:
+            time_note = ""
+        elif not e["crackle"]:
+            time_note = "Only the quick steps are on, so saving is hardly slower."
+        else:
+            speed = (self.__dict__.get("_crackle_state") or {}).get("speed")
+            start, end = self._trim_range()
+            if speed and end > start:
+                seconds = speed * (end - start)
+                time_note = (f"Saving takes longer: about {self._crackle_minutes(seconds)} for this film "
+                             "(worked out from the preview).")
+            else:
+                time_note = "Saving takes longer: the click repair is slow. Play 20 s to see how long."
+        if put("time", time_note):
+            self._crackle_line("crackle_time", time_note)
+        if put("badge", self._crackle_active()):
+            if self._crackle_active():
+                canvas = self._insp["canvas"]
+                w["crackle_badge"].place(x=64, rely=1.0, y=-round(44 * self._px), anchor="sw")
+            else:
+                w["crackle_badge"].place_forget()
+        # The film's own Play is running: remake its sound once the settings stop changing.
+        play = getattr(self, "_play", None)
+        if play is not None and play.get("crackle_key") != self._crackle_live_key() \
+                and not self.__dict__.get("_crackle_restart_job"):
+            self.__dict__["_crackle_restart_job"] = self.after(700, self._crackle_restart_play)
+        # Settings changed while it plays: make the clip again, shortly after the slider stops.
+        state = self.__dict__.get("_crackle_state")
+        if state and state.get("playing") and on and state.get("job") is None:
+            state["job"] = self.after(600, self._crackle_resettle)
+
+    @staticmethod
+    def _crackle_minutes(seconds):
+        minutes = max(1, round(seconds / 60))
+        return f"{minutes} minute{'s' if minutes != 1 else ''}" if minutes < 90 else f"{minutes / 60:.1f} hours"
+
+    # ---- the film's own Play, with the Crackle Cleaner On ----
+
+    def _crackle_pool(self):
+        """The helper processes for the click repair, started (and warmed up) the first time."""
+        st = self._crackle_state_()
+        if st["pool"] is None:
+            st["pool"] = crackle.make_pool()
+            for _ in range(crackle.WORKERS):
+                st["pool"].submit(crackle.warm)  # each helper loads numpy and scipy now, not at Play
+        return st["pool"]
+
+    def _crackle_live_key(self):
+        """What the playing sound was made with (None: the film's own sound), to tell when it needs remaking."""
+        if not self._crackle_active():
+            return None
+        e = self._ed
+        return (self._vid["path"], self._crackle_track(), *(e[k] for k in self._CRACKLE_KEYS), self._crackle_side_use())
+
+    def _crackle_live(self, seconds, length):
+        """(info, feed) for a Play from `seconds`: the sound cleaned just ahead of the speakers. None if it
+        can't be (the film's own sound plays then, and the card says so)."""
+        try:
+            problem = self._crackle_setup()
+            if problem:
+                raise RuntimeError(problem)
+            info = crackle.probe(self._vid["path"], self._crackle_track())
+            info["use"] = self._crackle_side_use()
+            feed = CrackleFeed(crackle, self._vid["path"], info, seconds, length, self._ed["crackle"],
+                               self._crackle_pool())
+            self._crackle_say("Playing: the sound is cleaned just ahead of what you hear.")
+            return info, feed
+        except Exception as exc:
+            self._crackle_say(f"Played without the Crackle Cleaner: {exc}", AMBER)
+            return None
+
+    def _crackle_restart_play(self):
+        """A Crackle setting changed while the film plays: play on from here with the new settings."""
+        self.__dict__["_crackle_restart_job"] = None
+        play = getattr(self, "_play", None)
+        if play is not None and play.get("crackle_key") != self._crackle_live_key():
+            self._start_playback(self._frame_time)
+
+    # ---- Play 20 s ----
+
+    def _crackle_state_(self):
+        return self.__dict__.setdefault("_crackle_state", {
+            "playing": False, "busy": False, "clip": None, "key": None, "pool": None, "repair": None,
+            "speed": None, "job": None, "from": 0.0, "at": 0.0, "count": 0, "proc": None, "rate": 48000})
+
+    def _crackle_say(self, text, colour=None):
+        if "crackle_status" in self._ui:
+            self._crackle_line("crackle_status", text, text_color=colour or LINK)
+
+    def _crackle_line(self, key, text, **look):
+        """A line at the bottom of the card, taking no room while it has nothing to say."""
+        label = self._ui[key]
+        label.configure(text=text, **look)
+        if not text:
+            label.pack_forget()
+        elif not label.winfo_manager():
+            where = {}
+            if key == "crackle_status" and self._ui["crackle_time"].winfo_manager():
+                where["before"] = self._ui["crackle_time"]
+            label.pack(fill="x", pady=(4, 0), **where)
+
+    def _crackle_listen_key(self):
+        e = self._ed
+        return (self._vid["path"], self._crackle_track(), round(self._frame_time, 2),
+                *(e[k] for k in self._CRACKLE_KEYS), self._crackle_side_use())
+
+    def _crackle_listen(self, position=0.0):
+        """Play 20 s / Stop."""
+        st = self._crackle_state_()
+        if st["busy"]:
+            return
+        if st["playing"] and position == 0.0 and not isinstance(position, bool):
+            self._crackle_stop()
+            return
+        if not self._crackle_active():
+            self._crackle_say("Turn the Crackle Cleaner On (with a step above 0) first.", AMBER)
+            return
+        problem = self._crackle_setup()
+        if problem:
+            self._crackle_say(problem, AMBER)
+            return
+        key = self._crackle_listen_key()
+        if st["clip"] is not None and st["key"] == key:
+            self._crackle_start(position)
+            return
+        self._crackle_halt_sound()
+        st["busy"] = True
+        self._ui["crackle_play"].configure(state="disabled")
+        self._crackle_say("Preparing the 20-second preview...", MUTED)
+        path, track, use = self._vid["path"], self._crackle_track(), self._crackle_side_use()
+        e = self._ed
+        c, h, b, v = (e[k] for k in self._CRACKLE_KEYS)
+        begin_at = max(0.0, self._frame_time)
+        clip_len = self._CRACKLE_CLIP
+
+        def work():
+            np = crackle.np
+            info = crackle.probe(path, track)
+            info["use"] = use
+            begin = max(0.0, begin_at - info["a_off"])
+            begin = min(begin, max(0.0, info["duration"] - clip_len))
+            lead = min(1.0, begin)
+            self._crackle_pool()
+            cached = st["repair"]
+            took = None
+            if cached and cached[:5] == (path, track, begin, c, use):
+                original, repaired = cached[5], cached[6]
+            else:
+                original = crackle.decode(path, info, begin - lead, clip_len + lead)
+                t0 = time.time()
+                repaired = crackle.repair_clip(original, c, st["pool"])
+                took = time.time() - t0
+            skip = int(round(lead * info["rate"]))
+            denoised = crackle.apply_filter(repaired, info, crackle.hiss_filter(h, info["rate"]))
+            cleaned = crackle.apply_filter(denoised, info, crackle.tone_filter(b, v))
+            clip = {"Original": original[skip:], "Cleaned": cleaned[skip:],
+                    "What was removed": original[skip:] - denoised[skip:]}
+            speed = None
+            if took is not None and c > 0 and len(original):
+                speed = took / (len(original) / info["rate"])
+            return (path, track, begin, c, use, original, repaired), clip, info["rate"], speed
+
+        def finish(result):
+            st["busy"] = False
+            self._ui["crackle_play"].configure(state="normal" if self._crackle_active() else "disabled")
+            if isinstance(result, Exception):
+                self._crackle_say(f"The preview couldn't be made: {result}", AMBER)
+                return
+            st["repair"], st["clip"], st["rate"], speed = result
+            if speed:
+                st["speed"] = speed
+            st["key"] = key
+            self._crackle_refresh()
+            self._crackle_start(position)
+
+        def thread():
+            try:
+                result = work()
+            except Exception as exc:
+                result = exc
+            self._run_on_main(lambda: finish(result))
+        threading.Thread(target=thread, daemon=True).start()
+
+    def _crackle_start(self, position):
+        """(Re)starts the loop at `position` seconds, in the chosen source."""
+        st = self._crackle_state_()
+        np = crackle.np
+        data = st["clip"][self._crackle_source_name()]
+        rate = st["rate"]
+        if not len(data):
+            self._crackle_say("There is no sound at this point in the film.", AMBER)
+            return
+        if self._ui["crackle_boost_var"].get():
+            data = data * 4.0
+        data = np.roll(data, -int(position * rate), axis=0)
+        pcm = (np.clip(data, -1, 1) * 32767).astype("<i2")
+        # The film's own Play stops first: it is the sound that would otherwise go on under this one.
+        self._stop_playback(grab=False)
+        self._crackle_halt_sound()   # and the clip that was playing, before the next one is made
+        st["count"] += 1
+        old = st.get("wav")
+        name = os.path.join(tempfile.gettempdir(), f"little_freddy_crackle_play_{os.getpid()}_{st['count']}.wav")
+        import wave
+        with wave.open(name, "wb") as out:
+            out.setnchannels(pcm.shape[1])
+            out.setsampwidth(2)
+            out.setframerate(rate)
+            out.writeframes(pcm.tobytes())
+        st["wav"] = name
+        if old:
+            try:
+                os.remove(old)
+            except OSError:
+                pass
+        try:
+            if sys.platform == "win32":
+                import winsound
+                winsound.PlaySound(name, winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_LOOP)
+            else:
+                player = shutil.which("paplay") or shutil.which("aplay")
+                if player:
+                    st["proc"] = subprocess.Popen([player, name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception as exc:
+            self._crackle_say(f"The sound couldn't be played: {exc}", AMBER)
+            return
+        st["playing"], st["from"], st["at"], st["length"] = True, position, time.time(), len(data) / rate
+        self._ui["crackle_play"].configure(text="\u25a0  Stop")
+        peak = float(np.abs(data).max()) if len(data) else 0.0
+        level = f"{20 * np.log10(peak):.0f} dB" if peak > 1e-6 else "silent"
+        words = (f"Playing 20 s from {self._format_seconds_as_timecode(self._frame_time)[:-3]}: "
+                 f"{self._crackle_source_name()} (loudest {level}). It repeats.")
+        if self._crackle_source_name() == "What was removed" and peak < 0.03:
+            words += " Very quiet: tick Turn it up."
+        self._crackle_say(words)
+
+    def _crackle_position(self):
+        st = self._crackle_state_()
+        length = st.get("length") or 0
+        return (st["from"] + time.time() - st["at"]) % length if length else 0.0
+
+    def _crackle_replay(self):
+        """Another source (or Turn it up) while it plays: carry on from the same place."""
+        st = self._crackle_state_()
+        if st["playing"] and st["clip"] is not None:
+            self._crackle_start(self._crackle_position())
+
+    def _crackle_resettle(self):
+        st = self._crackle_state_()
+        st["job"] = None
+        if not st["playing"] or st["busy"]:
+            return
+        if not self._crackle_active():
+            self._crackle_stop()
+            return
+        if st["key"] != self._crackle_listen_key():
+            self._crackle_listen(position=max(0.001, self._crackle_position()))
+
+    def _crackle_halt_sound(self):
+        st = self._crackle_state_()
+        try:
+            if sys.platform == "win32":
+                import winsound
+                winsound.PlaySound(None, 0)
+            elif st["proc"] is not None:
+                st["proc"].terminate()
+        except Exception:
+            pass
+        st["proc"] = None
+
+    def _crackle_stop(self):
+        st = self.__dict__.get("_crackle_state")
+        if not st:
+            return
+        self._crackle_halt_sound()
+        st["playing"] = False
+        if "crackle_play" in self._ui:
+            self._ui["crackle_play"].configure(text="\u25b6  Play 20 s")
+            self._crackle_say("")
+
     def _audio_plan(self, ext):
         """("copy" | "aac" | "pcm" | "none", [warnings]): what happens to the
         sound, and anything about it to warn of first."""
@@ -14710,7 +15027,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
                     return "pcm", ["MP4 doesn't reliably support PCM sound: choose MKV or MOV, or AAC."]
                 return "pcm", []
             return "aac", []
-        if e["fade_in"] or e["fade_out"] or self._intro_on():  # the intro delays the sound: re-encoded
+        if e["fade_in"] or e["fade_out"]:
             return "aac", []
         allowed = self._COPY_AUDIO_OK.get(ext)
         if allowed is not None:
@@ -14726,8 +15043,6 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         can): the picture can only be passed through if nothing changes it."""
         if self._band_on():
             return "Copy original can't add the Subtitle Band"
-        if self._intro_on():
-            return "Copy original can't add the Scrolling Intro"
         if self._video_filters(tonemap=False):
             return "Copy original can't apply picture edits"
         if self._is_trimmed():
@@ -14794,7 +15109,6 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         hdr += ", deinterlaced" if self._ed.get("deinterlace") else ""
         hdr += ", SD colours made HD (BT.709)" if self._sd_to_hd() else ""
         hdr += ", Subtitle Band added" if self._band_on() else ""
-        hdr += ", Scrolling Intro added" if self._intro_on() else ""
         return f"{name[self._encoder()]}, CRF {self._crf_var.get()}, {self._speed_var.get()}{decode}{hdr}"
 
     @staticmethod
@@ -14812,8 +15126,13 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         order: the channels it will have (2 with Stereo Downmix or Mono)."""
         stereo = self._ed["audio"] == "Adjust" and self._ed["channels"] != "Original Layout"
         rates = []
-        for track in self._chosen_audio():
+        for k, track in enumerate(self._chosen_audio()):
             channels = 2 if stereo else track.get("channels")
+            if self._crackle_active() and k == self._crackle_slot():  # the cleaned track is at most stereo
+                try:
+                    channels = min(2, int(channels))
+                except (TypeError, ValueError):
+                    channels = 2
             rates.append((channels, self._aac_rate(channels)))
         return rates
 
@@ -14882,7 +15201,8 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         return (e["loudness_target"] != self._LOUDNESS_ORIGINAL or e["loudness_mode"] != "Off"
                 or e["comp_preset"] != self._COMP_OFF or e["volume"] != 0
                 or (not e["comp_auto"] and e["comp_makeup"] != 0)
-                or e["channels"] != "Original Layout" or e["audio_codec"].startswith("PCM"))
+                or e["channels"] != "Original Layout" or e["audio_codec"].startswith("PCM")
+                or self._crackle_wanted(e))
 
     def _settle_sound(self, ed=None):
         """Sound On is Keep when nothing changes it (so it's copied untouched, as
@@ -15111,7 +15431,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
     _TRIM_LEAD = 1.0  # seconds: the first of a start point's two jumps lands this far before it
 
     def _build_command(self, out, drop_subtitles=(), codec=None, speed=None, gpu_decode=None, added_subs=True,
-                       with_intro=True):
+                       with_crackle=False):
         """The whole FFmpeg command. drop_subtitles: subtitle tracks (0:s:N)
         to leave out because the format can't hold them. codec / speed /
         gpu_decode replace the Codec, Speed and graphics-card decoding
@@ -15133,10 +15453,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         # copied can't be cut mid-way, so they started at the keyframe: on Mamma
         # Mia (keyframes 10 s apart) a clip began with 4.6 s of sound and no
         # picture. The fades are timed from where FFmpeg starts reading.
-        # With the Scrolling Intro the picture and sound are re-encoded, so one exact jump is enough
-        # (lead 0); the film's copied subtitles come from a second look at the film (below).
-        intro = self._intro_seconds() if (with_intro and self._intro_on()) else 0.0
-        lead = 0.0 if intro else min(ss, self._TRIM_LEAD)
+        lead = min(ss, self._TRIM_LEAD)
         window = (ss - lead, length + lead) if ss > 0 else None
         if ss > 0:
             cmd += ["-ss", f"{ss - lead:.3f}"]
@@ -15153,46 +15470,33 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         # out 1 s late (A Farewell to Arms, 27 Oct 2026). Copied, they come out within 10 ms.
         added = self._added_subtitles() if added_subs else []
         for k, sub in enumerate(added, 1):
-            if ss > 0 or intro:
-                cmd += ["-itsoffset", f"{lead - ss + intro:.3f}"]
+            if ss > 0:
+                cmd += ["-itsoffset", f"{lead - ss:.3f}"]
             cmd += ["-i", self._prepared_subtitle_path(k, sub, ext)]
         # The film's own text subtitles going into a trimmed MP4, the same way: pulled
         # out whole beforehand (_pulled_subtitles), then copied in.
         pulled = self._pulled_subtitles(ext, drop_subtitles) if added_subs else []
         for i in pulled:
-            cmd += ["-itsoffset", f"{lead - ss + intro:.3f}", "-i", self._pulled_subtitle_path(i, ext)]
+            cmd += ["-itsoffset", f"{lead - ss:.3f}", "-i", self._pulled_subtitle_path(i, ext)]
         # The Subtitle Band's picture: the last input, so the subtitle inputs keep their numbers.
         band = self._band_on() and not self._copies_video(ext)
         band_art = self._band_art_path() if band else None
         band_input = 1 + len(added) + len(pulled) if band_art else None
         if band_art:
             cmd += ["-i", band_art]
-        next_input = 1 + len(added) + len(pulled) + (1 if band_art else 0)
-        # The Scrolling Intro's pictures (the background, the words), held for the length of the lead-in,
-        # and the film again, for its own subtitles only: moved later by the lead-in (an -itsoffset on
-        # the film itself would move its picture and sound, which the filters shift already).
-        bg_input = text_input = film_late_input = None
-        subs = [i for i in self._kept_subtitles() if i not in drop_subtitles]
-        if intro:
-            bg_file, text_file = self._intro_files()
-            if bg_file:
-                bg_input, next_input = next_input, next_input + 1
-                cmd += ["-loop", "1", "-t", f"{intro:.3f}", "-i", bg_file]
-            text_input, next_input = next_input, next_input + 1
-            cmd += ["-loop", "1", "-t", f"{intro:.3f}", "-i", text_file]
-            if any(i not in pulled for i in subs):
-                film_late_input, next_input = next_input, next_input + 1
-                if ss > 0:
-                    cmd += ["-ss", f"{ss:.3f}"]
-                cmd += ["-itsoffset", f"{intro:.3f}", *deep_look(self._vid["path"]), "-i", self._vid["path"]]
-        if ss > 0 and lead:
+        # The Crackle Cleaner's cleaned track (a FLAC made just before, from the start of the sound):
+        # the last input, cut at the same start point as the film, standing in for its track.
+        crackle_input = None
+        if with_crackle:
+            crackle_input = 1 + len(added) + len(pulled) + (1 if band_art else 0)
+            if ss > 0:
+                cmd += ["-ss", f"{ss - lead:.3f}"]
+            cmd += ["-i", self._crackle_file()]
+        if ss > 0:
             cmd += ["-ss", f"{lead:.3f}"]
         if self._is_trimmed():
-            cmd += ["-t", f"{length + intro:.3f}"]
-        # Chapter marks would be early by the lead-in, so with the intro they are left out.
-        if intro:
-            cmd += ["-map_chapters", "-1"]
-        cmd += ["-map", "[intro]" if intro else "[band]" if band else self._vmap(), "-map_metadata", "0"]
+            cmd += ["-t", f"{length:.3f}"]
+        cmd += ["-map", "[band]" if band else self._vmap(), "-map_metadata", "0"]
         if self._copies_video(ext):
             cmd += ["-c:v", "copy"]
             if self._vid["vcodec"] == "hevc" and ext in (".mp4", ".m4v", ".mov"):
@@ -15201,14 +15505,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             encoder = self._encoder(codec)
             h264 = encoder in ("libx264", "h264_nvenc")
             vf = self._video_filters(window, eight_bit=h264)
-            if intro:
-                if band:
-                    graph = self._band_graph(vf, band_input, h264) + ";"
-                else:
-                    graph = f"[{self._vmap()}]{vf or 'null'}[pic];"
-                graph += self._intro_graph("[band]" if band else "[pic]", bg_input, text_input, h264)
-                cmd += ["-filter_complex", graph, "-sws_flags", self._SWS_FLAGS]
-            elif band:
+            if band:
                 cmd += ["-filter_complex", self._band_graph(vf, band_input, h264), "-sws_flags", self._SWS_FLAGS]
             elif vf:
                 cmd += ["-filter:v:0", vf, "-sws_flags", self._SWS_FLAGS]
@@ -15230,19 +15527,23 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             cmd += ["-an"]
         else:
             index = self._ed["audio_track"]
-            cmd += ["-map", "0:a?" if index is None else f"0:a:{index}"]
+            if crackle_input is not None:
+                first = self._crackle_track()
+                if index is None:  # every track, in order, the cleaned one in its place
+                    for k in range(len(self._vid["audio"])):
+                        cmd += ["-map", f"{crackle_input}:a:0" if k == first else f"0:a:{k}"]
+                    slot = first
+                else:
+                    cmd += ["-map", f"{crackle_input}:a:0"]
+                    slot = 0
+                # the cleaned track keeps the old one's language and title
+                cmd += [f"-map_metadata:s:a:{slot}", f"0:s:a:{first}"]
+            else:
+                cmd += ["-map", "0:a?" if index is None else f"0:a:{index}"]
             if audio == "copy":
                 cmd += ["-c:a", "copy"]
             else:
                 afilters = self._audio_filters(window)
-                if intro:
-                    # Silence for the lead-in: the sound starts when the film does. Pure silence is stored as
-                    # 6-byte empty AAC frames, and VLC then can't start the picture ("buffer deadlock prevented":
-                    # it showed nothing for 10 s, then garbled blocks; 25 Nov 2026). So the silence is dithered,
-                    # as when saving to 16 bits (a whisper of noise, about -96 dB: far below hearing), and the
-                    # encoder keeps ordinary frames. Tested: VLC plays it from the first frame.
-                    afilters += [f"adelay={round(intro * 1000)}:all=1",
-                                 "aresample=osf=s16:dither_method=triangular", "aresample=osf=fltp"]
                 if afilters:
                     cmd += ["-af", ",".join(afilters)]
                 if self._ed["audio"] == "Adjust" and self._ed["channels"] != "Original Layout":
@@ -15254,10 +15555,10 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
                     cmd += ["-c:a", "aac"]
                     for i, (_channels, rate) in enumerate(self._aac_rates()):
                         cmd += [f"-b:a:{i}", f"{rate}k"]
+        subs = [i for i in self._kept_subtitles() if i not in drop_subtitles]
         if subs:
             for n, i in enumerate(subs):
-                cmd += ["-map", f"{len(added) + 1 + pulled.index(i)}:s:0" if i in pulled
-                        else f"{film_late_input}:s:{i}" if film_late_input is not None else f"0:s:{i}",
+                cmd += ["-map", f"{len(added) + 1 + pulled.index(i)}:s:0" if i in pulled else f"0:s:{i}",
                         f"-c:s:{n}", "copy" if i in pulled else self._film_subtitle_codec(i, ext)]
                 if i in pulled:  # a pulled-out file has no tags: the track's own are put back
                     track = self._vid["subtitles"][i]
@@ -15340,11 +15641,6 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         lines = []
         if self._band_on():
             lines.append(f"  Subtitle Band: {self._band_height()} lines under the picture")
-        if self._intro_on():
-            lead = self._intro_seconds()
-            lines.append(f"  Scrolling Intro: {lead:.0f} s before the film, the text rolling up over "
-                         + ("a dimmed picture" if self._intro_bg_image(*self._output_size()) is not None else "black")
-                         + f" (the film, its sound and subtitles start {lead:.0f} s later; chapter marks are left out)")
         if self._crop_changed():
             lines.append(f"  Crop: {w}x{h} at {x},{y} ({'Stretch Mode' if e['fill_frame'] else 'Crop Mode'})")
         lines.append(f"  Frame Size: {sw}x{sh} -> {fw}x{fh}"
@@ -15434,6 +15730,9 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
                     f"{e['comp_detection']}")
                 lines += [
                     "  Sound: adjusted",
+                    *([f"    Crackle Cleaner (first): {', '.join(self._crackle_steps())}"
+                       + ("; the sound is mixed down to stereo" if self._crackle_mixes_down() else "")]
+                      if self._crackle_active() else []),
                     f"    Target loudness: {target}",
                     f"    Starting point: {start}",
                     f"    Compressor: {comp}",
@@ -15445,8 +15744,6 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
                 ]
             elif audio == "copy":
                 lines.append("  Sound: kept as it was (copied)")
-            elif self._intro_on():
-                lines.append(f"  Sound: kept, starting after the Scrolling Intro (converted to {self._aac_words()})")
             elif e["fade_in"] or e["fade_out"]:
                 lines.append(f"  Sound: kept, faded with the picture (converted to {self._aac_words()})")
             else:
@@ -15898,7 +16195,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             return os.path.join(tmp, f"ffmpeg_video_editor_estimate_{os.getpid()}_{name}{ext}")
 
         def sample(at, name, **overrides):
-            return self._sample_cmd(self._build_command(temp(name), added_subs=False, with_intro=False, **overrides), at, length, temp(name))
+            return self._sample_cmd(self._build_command(temp(name), added_subs=False, **overrides), at, length, temp(name))
 
         plan = {"ext": ext, "kept": kept, "length": length, "positions": positions, "vmap": self._vmap(),
                 "path": self._vid["path"],
@@ -15909,7 +16206,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         plan["mid"] = f"save{len(positions) // 2 + 1}"
         # The same save cut to half a second: nearly all start-up (opening
         # the file, setting up the filters and encoder), see _estimate_analysis.
-        plan["startup"] = (self._sample_cmd(self._build_command(temp("startup"), added_subs=False, with_intro=False), middle, 0.5, temp("startup")),
+        plan["startup"] = (self._sample_cmd(self._build_command(temp("startup"), added_subs=False), middle, 0.5, temp("startup")),
                            temp("startup"))
         if plan["copying"]:
             return plan
@@ -16464,7 +16761,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             LightLabel(results, text="Nothing to change: the settings already suit this video.",
                          text_color=MUTED, anchor="w").pack(fill="x")
         for title, text, apply in recs:
-            card = ctk.CTkFrame(results, fg_color=INSET, corner_radius=10, border_width=1, border_color=BORDER)
+            card = ctk.CTkFrame(results, fg_color=FACE, corner_radius=10, border_width=1, border_color=RIM)
             card.pack(fill="x", pady=(0, 6))
             inner = Row(card, fg_color="transparent")
             inner.pack(fill="x", padx=12, pady=8)
@@ -16607,10 +16904,16 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         start, end = self._trim_range()
         exported_ed = copy.deepcopy(self._ed)
         self._ensure_pivot()
-        cmd = self._build_command(out, drop_subtitles=drop_subtitles)
+        cleaning = self._crackle_active()
+        if cleaning:
+            problem = self._crackle_prepare()
+            if problem:
+                self._fail(problem)
+                return
+        cmd = self._build_command(out, drop_subtitles=drop_subtitles, with_crackle=cleaning)
         # Everything about the settings is taken now, before the save starts,
         # so the report describes what was saved even if things change meanwhile.
-        run = {"input": input_path, "out": out, "cmd": cmd, "kept_seconds": end - start + self._intro_seconds(),
+        run = {"input": input_path, "out": out, "cmd": cmd, "kept_seconds": end - start,
                "changes": self._report_lines(out, drop_subtitles), "parameters": self._parameters_data(exported_ed),
                "input_facts": self._media_facts(input_path), "estimate": self._matching_estimate(ext),
                "in_front": []}
@@ -16632,6 +16935,9 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
             jobs.append({"title": "Film subtitles", "cmd": self._pull_subtitles_command(pulled, ext),
                          "duration": self._vid["duration"], "required": True,
                          "then": lambda r=self._subtitle_repairs(pulled, ext): self._repair_pulled_subtitles(r)})
+        if cleaning:  # the sound is cleaned first, into a FLAC the export then uses
+            jobs.insert(0, {"title": "Cleaning the sound", "work": self._crackle_render_work(), "duration": 1.0,
+                            "required": True})
         jobs.append({"title": "Export", "cmd": cmd,
                      "duration": (end - start) if self._vid["duration"] else None,
                      "fps": self._vid.get("fps"),  # the bar follows the picture, not the subtitles
@@ -16716,7 +17022,7 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
 
     HELP_FILE = "Little Freddy Help.html"
     _HELP_SECTIONS = {"Crop": "crop", "Resize": "resize",
-                      "Effects": "effects", "Subtitles": "subtitles", "Intro": "intro"}
+                      "Effects": "effects", "Subtitles": "subtitles"}
 
     def _help_path(self):
         here = self._app_dir
@@ -16888,6 +17194,17 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
         self.bind_all("<F1>", app_key(self._open_help))
         self.bind("<F11>", self._toggle_fullscreen)
         self.bind("<Escape>", self._leave_fullscreen)
+
+    def _reveal(self):
+        """The window is drawn: show it, then take the EXE's "please wait" picture away."""
+        self.update()
+        self.attributes("-alpha", 1.0)
+        self.update_idletasks()
+        try:
+            import pyi_splash
+            pyi_splash.close()
+        except ImportError:  # run as a script: there is none
+            pass
 
     def _maximise(self):
         try:
@@ -17252,6 +17569,29 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
     # FFmpeg's closing summary, e.g. "video:12345KiB audio:678KiB subtitle:0KiB ..."
     _SIZE_SUMMARY = re.compile(r"video:\s*([\d.]+)\s*([kKMG]i?B).*?audio:\s*([\d.]+)\s*([kKMG]i?B)")
 
+    def _run_work_job(self, job, log_box, progress, status):
+        """A job that is Python work, not an FFmpeg command: job["work"](report, abort) returns "" or
+        a problem. Gives the same results as _exec_ffmpeg_command: 0, "aborted" or an error code."""
+        def report(fraction):
+            def show():
+                progress.set(fraction)
+                if status is not None:
+                    status.configure(text=f"{job['title']}:  {fraction:.0%}", text_color=TEXT)
+            self._run_on_main(show)
+        try:
+            problem = job["work"](report, self._abort_event)
+        except Exception as exc:
+            if type(exc).__name__ == "Aborted":
+                return "aborted"
+            problem = f"{type(exc).__name__}: {exc}"
+        if self._abort_event.is_set():
+            return "aborted"
+        if problem:
+            self._log(log_box, f"\n{problem}\n")
+            self._last_run_suspected_old_ffmpeg = False
+            return 1
+        return 0
+
     def _run_jobs(self, jobs, log_box, btn, abort_btn, progress, status=None):
         """Run each job's ffmpeg command in turn on a worker thread, logging
         them all, then a summary. Abort stops the current step and skips the
@@ -17325,8 +17665,11 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
                     results.append((job["title"], "Skipped (an earlier step went wrong)"))
                     continue
                 self._log(log_box, f"{rule}\n[{number}/{len(jobs)}]  {job['title']}\n{rule}\n")
-                returncode = self._exec_ffmpeg_command(
-                    job["cmd"], log_box, on_progress=progress_reporter(job["title"], job.get("duration"), job.get("fps")))
+                if job.get("work") is not None:  # Python work (the Crackle Cleaner), not an FFmpeg command
+                    returncode = self._run_work_job(job, log_box, progress, status)
+                else:
+                    returncode = self._exec_ffmpeg_command(
+                        job["cmd"], log_box, on_progress=progress_reporter(job["title"], job.get("duration"), job.get("fps")))
                 if returncode == "aborted":
                     outcome = "Aborted"
                 elif returncode == 0:
@@ -17374,6 +17717,9 @@ class FFmpegVideoEditor(ctk.CTk, *((TkinterDnD.DnDWrapper,) if TkinterDnD else (
 
 
 if __name__ == "__main__":
+    multiprocessing.freeze_support()  # the Crackle Cleaner's helper processes (in the EXE)
     apply_dashboard_theme()
     app = FFmpegVideoEditor()
+    if getattr(sys, "frozen", False):
+        app.after(300, app._reveal)  # once it's maximised and drawn
     app.mainloop()

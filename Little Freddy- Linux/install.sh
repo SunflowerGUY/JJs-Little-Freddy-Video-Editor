@@ -54,7 +54,7 @@ sudo apt-get install -y ffmpeg python3 python3-tk python3-venv fonts-dejavu-core
 say "Creating the app's Python environment in: $APP_DIR/.venv"
 python3 -m venv .venv
 .venv/bin/python -m pip install --upgrade pip
-.venv/bin/python -m pip install --upgrade customtkinter pillow tkinterdnd2
+.venv/bin/python -m pip install --upgrade customtkinter pillow tkinterdnd2 numpy scipy
 
 chmod +x run.sh
 

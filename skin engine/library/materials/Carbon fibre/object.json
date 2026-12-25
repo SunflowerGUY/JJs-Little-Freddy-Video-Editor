@@ -1,0 +1,16 @@
+{
+  "name": "Carbon fibre",
+  "kind": "materials",
+  "added": "2026-12-22",
+  "order": 40,
+  "family": "Carbon fibre",
+  "settings": {
+    "colour": [
+      240,
+      242,
+      255
+    ],
+    "brightness": 1.0,
+    "shine": 1.0
+  }
+}

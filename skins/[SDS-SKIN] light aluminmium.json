@@ -1,0 +1,68 @@
+{
+  "ink": [
+    18,
+    19,
+    22
+  ],
+  "faint": [
+    40,
+    42,
+    48
+  ],
+  "lcd": [
+    255,
+    164,
+    40
+  ],
+  "lcd_bg": [
+    30,
+    16,
+    2
+  ],
+  "lit": [
+    255,
+    140,
+    20
+  ],
+  "bold": true,
+  "name": "light aluminmium",
+  "wave": [
+    "#5ed696",
+    "#86ecb2"
+  ],
+  "frame": {
+    "colour": [
+      70,
+      70,
+      70
+    ],
+    "grain": 39,
+    "sheen": 0.2,
+    "hue": 217,
+    "tint": 0.563,
+    "saturation": 0.627,
+    "type": "Brushed metal"
+  },
+  "face": {
+    "colour": [
+      190,
+      193,
+      198
+    ],
+    "grain": 36,
+    "sheen": 0.11,
+    "hue": 199,
+    "tint": 0.119,
+    "saturation": 1.0,
+    "type": "Brushed metal"
+  },
+  "controls": {
+    "slider": "Chrome Knob",
+    "knob": "Chrome",
+    "button": "Studio",
+    "wheel": "Dark Knurled",
+    "meters": [
+      "Upright"
+    ]
+  }
+}

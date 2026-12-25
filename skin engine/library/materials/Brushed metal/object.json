@@ -1,0 +1,19 @@
+{
+  "name": "Brushed metal",
+  "kind": "materials",
+  "added": "2026-12-22",
+  "order": 20,
+  "family": "Brushed metal",
+  "settings": {
+    "colour": [
+      146,
+      149,
+      154
+    ],
+    "grain": 34,
+    "sheen": 0.2,
+    "hue": 0,
+    "tint": 0.0,
+    "saturation": 1.0
+  }
+}

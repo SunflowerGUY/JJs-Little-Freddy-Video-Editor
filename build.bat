@@ -55,7 +55,7 @@ echo.
 
 :: --- Install required packages ---
 echo [1/4] Installing dependencies...
-pip install pyinstaller customtkinter Pillow tkinterdnd2
+pip install pyinstaller customtkinter Pillow tkinterdnd2 numpy scipy
 if %ERRORLEVEL% neq 0 echo ERROR: pip install failed. Make sure Python is on PATH.& pause& exit /b 1
 echo.
 
@@ -68,24 +68,8 @@ echo.
 
 :: --- Run PyInstaller ---
 echo [3/4] Running PyInstaller...
-python -m PyInstaller ^
-    --onefile ^
-    --windowed ^
-    --name "!base_name!" ^
-    --icon="FF-V-app_icon.ico" ^
-    --add-data "FF-V-app_icon.ico;." ^
-    --add-data "Ffffreddy.mp4;." ^
-    --add-data "freddy-finish.mp3;." ^
-    --add-data "ARTWORK\carbon_band.png;." ^
-    --add-data "ARTWORK\black_levels_parade.png;." ^
-    --add-data "ARTWORK\cup-of-coffee.png;." ^
-    --add-data "ARTWORK\gamma_curves.png;." ^
-    --add-data "ARTWORK\Drag & Drop (transparent, full size).png;." ^
-    --add-data "ARTWORK\pointing-hand.png;." ^
-    --add-data "ARTWORK\Pale Blue Buttons\*.png;Pale Blue Buttons" ^
-    --collect-data customtkinter ^
-    --collect-all tkinterdnd2 ^
-    "!chosen_script!"
+:: The .spec holds the settings: the "please wait" picture and the libraries left out.
+python -m PyInstaller --noconfirm "!base_name!.spec"
 
 if %ERRORLEVEL% neq 0 goto build_failed
 echo.
